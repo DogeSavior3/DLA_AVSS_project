@@ -1,0 +1,20 @@
+[project]
+name = "dla-avss-project"
+version = "0.1.0"
+requires-python = ">=3.13, <3.14"
+dependencies = [
+    "black",
+    "comet-ml",
+    "hydra-core",
+    "isort",
+    "matplotlib",
+    "numpy==2.5.3",
+    "pandas",
+    "pre-commit",
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "torchmetrics",
+    "torchvision==0.23.0",
+    "tqdm",
+    "wandb",
+]
