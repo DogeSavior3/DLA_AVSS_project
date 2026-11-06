@@ -1,0 +1,17 @@
+train:
+  _target_: src.datasets.AVSSDataset
+  data_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset/dla_dataset"
+  split: train
+  index_dir: "/kaggle/working/avss_indexes"
+
+val:
+  _target_: src.datasets.AVSSDataset
+  data_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset/dla_dataset"
+  split: val
+  index_dir: "/kaggle/working/avss_indexes"
+
+test:
+  _target_: src.datasets.AVSSDataset
+  data_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset/dla_dataset"
+  split: test
+  index_dir: "/kaggle/working/avss_indexes"
