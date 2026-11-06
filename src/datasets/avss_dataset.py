@@ -10,12 +10,11 @@ from src.utils.io_video import load_video
 
 class AVSSDataset(BaseDataset):
 
-    def __init__(self, data_dir=None, split="train", index=None, limit=None, shuffle_index=False, instance_transforms=None, index_dir=None):
+    def __init__(self, data_dir=None, split="train", index=None, limit=None, shuffle_index=False, instance_transforms=None, index_dir=None, validate_index=True):
         self.data_dir = data_dir
         self.split = split
+        self.validate_index = validate_index
         if index is None:
-            if data_dir is None:
-                raise ValueError("data_dir is required when index is not provided")
             if index_dir is None:
                 index_path = Path(data_dir) / "audio" / split / "index.json"
             else:
@@ -55,12 +54,15 @@ class AVSSDataset(BaseDataset):
         return index
 
     def _assert_index_is_valid(self, index):
+        if not self.validate_index:
+            return
+
         required_keys = ["mix_path"]
 
         if self.split in ("train", "val"):
             required_keys += ["s1_path", "s2_path"]
 
-        for i, record in enumerate(index):
+        for i, record in enumerate(tqdm(index, desc=f"Validating AVSS {self.split} index", unit="record")):
             for key in required_keys:
                 assert key in record, f"{i}: missing {key}"
 
