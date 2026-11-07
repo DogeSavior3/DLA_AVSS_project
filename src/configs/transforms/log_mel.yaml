@@ -1,0 +1,4 @@
+defaults:
+  - example_only_instance
+  - override instance_transforms: log_mel
+  - _self_

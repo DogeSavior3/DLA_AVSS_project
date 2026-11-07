@@ -1,0 +1,25 @@
+defaults:
+  - log_mel
+  - _self_
+
+# Always apply each augmentation in the demo.
+train:
+  audio:
+    _target_: torchvision.transforms.v2.Compose
+    transforms:
+      - _target_: src.transforms.wav_augs.gain.Gain
+        p: 1.0
+        min_gain_db: -6.0
+        max_gain_db: -6.0
+      - _target_: src.transforms.wav_augs.gaussian_noise.GaussianNoise
+        p: 1.0
+        noise_std: 0.05
+  spectrogram:
+    _target_: torchvision.transforms.v2.Compose
+    transforms:
+      - _target_: src.transforms.spec_augs.frequency_masking.FrequencyMasking
+        p: 1.0
+        freq_mask_param: 20
+      - _target_: src.transforms.spec_augs.time_masking.TimeMasking
+        p: 1.0
+        time_mask_param: 100
