@@ -103,6 +103,7 @@ ENV/
 # input data, saved log, checkpoints, hydra outputs
 data/
 input/
+!/src/transforms/input/
 saved/
 wandb/
 .cometml-runs/
@@ -112,3 +113,5 @@ outputs/
 .vscode/
 .idea/
 __MACOSX/
+
+/misc/
