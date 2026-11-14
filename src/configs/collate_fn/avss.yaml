@@ -1,0 +1,2 @@
+_target_: src.datasets.avss_collate.avss_collate_fn
+_partial_: true

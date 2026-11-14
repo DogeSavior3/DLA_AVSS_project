@@ -2,16 +2,19 @@ train:
   _target_: src.datasets.AVSSDataset
   data_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset/dla_dataset/dla_dataset"
   split: train
+  instance_transforms: ${transforms.instance_transforms}
   index_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset"
 
 val:
   _target_: src.datasets.AVSSDataset
   data_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset/dla_dataset/dla_dataset"
   split: val
+  instance_transforms: ${transforms.instance_transforms}
   index_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset"
 
 test:
   _target_: src.datasets.AVSSDataset
   data_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset/dla_dataset/dla_dataset"
   split: test
+  instance_transforms: ${transforms.instance_transforms}
   index_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset"
