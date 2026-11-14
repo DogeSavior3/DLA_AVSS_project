@@ -1,0 +1,15 @@
+# Requires reconstructed and targets; improvement metrics also require inputs.
+train:
+  - _target_: src.metrics.SI_SNR
+    name: TRAIN_SI-SNR
+
+inference:
+  - _target_: src.metrics.SI_SNR
+  - _target_: src.metrics.SI_SNRi
+  - _target_: src.metrics.SDR
+  - _target_: src.metrics.SDRi
+  - _target_: src.metrics.PESQ
+    fs: 16000
+    mode: wb
+  - _target_: src.metrics.STOI
+    fs: 16000
