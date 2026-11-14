@@ -1,0 +1,4 @@
+defaults:
+  - example_only_instance
+  - override instance_transforms: waveform
+  - _self_

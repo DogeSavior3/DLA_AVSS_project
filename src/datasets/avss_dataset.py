@@ -78,14 +78,12 @@ class AVSSDataset(BaseDataset):
         if audio_transform is not None:
             audio = audio_transform(audio)
 
-        spectrogram = self.get_spectrogram(audio)
-        sample = {"spectrogram": spectrogram}
+        sample = {"mix": audio}
 
         for key in ("s1", "s2"):
             path = record.get(f"{key}_path")
             if path is not None:
-                source, _ = load_audio(path)
-                sample[key] = self.get_spectrogram(source)
+                sample[key], _ = load_audio(path)
 
         for key in ("video_s1", "video_s2"):
             path = record.get(f"{key}_path")
@@ -94,12 +92,9 @@ class AVSSDataset(BaseDataset):
 
         return self.preprocess_data(sample)
 
-    def get_spectrogram(self, audio):
-        return self.instance_transforms["get_spectrogram"](audio)
-
     def preprocess_data(self, instance_data):
         for name, transform in self.instance_transforms.items():
-            if name in ("get_spectrogram", "audio"):
+            if name == "audio":
                 continue
             instance_data[name] = transform(instance_data[name])
         return instance_data
