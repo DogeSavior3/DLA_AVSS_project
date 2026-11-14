@@ -1,0 +1,12 @@
+defaults:
+  - avssdataset_kaggle_cfg
+  - _self_
+
+train:
+  limit: 16
+
+val:
+  limit: 16
+
+test:
+  limit: 16
