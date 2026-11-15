@@ -1,5 +1,38 @@
+import torch
+import torchaudio.transforms as T
 from torch import nn
 from src.model.ftgs_blocks import DownsamplingBlock, RNNLSTMBlock, UpsamplingBlock
+
+
+class AudioEncoderBlock(nn.Module):
+    def __init__(self, out_channels, n_fft=1024, win_length=1024, hop_length=256):
+        super().__init__()
+        self.out_channels = out_channels
+        self.spectrogram = T.Spectrogram(
+            n_fft=n_fft,
+            win_length=win_length,
+            hop_length=hop_length,
+            power=None,
+        )
+        self.conv = nn.Conv2d(3, out_channels, kernel_size=3, padding=1)
+
+    def forward(self, mix):
+        spectrum = self.spectrogram(mix)
+        x = torch.stack([spectrum.abs(), spectrum.real, spectrum.imag], dim=1).transpose(2, 3)
+        return self.conv(x), spectrum
+
+
+class AudioDecoderBlock(nn.Module):
+    def __init__(self, n_fft=1024, win_length=1024, hop_length=256):
+        super().__init__()
+        self.inverse_spectrogram = T.InverseSpectrogram(
+            n_fft=n_fft,
+            win_length=win_length,
+            hop_length=hop_length,
+        )
+
+    def forward(self, separated_spectrum, length):
+        return self.inverse_spectrogram(separated_spectrum, length=length)
 
 
 class FTGSBlock(nn.Module):
@@ -34,6 +67,11 @@ class FTGSBlock(nn.Module):
             bidirectional=False,
         )
         self.time_fold = nn.Linear(time_hidden_size, out_channels)
+        self.attention = nn.MultiheadAttention(
+            embed_dim=out_channels,
+            num_heads=4,
+            batch_first=True,
+        )
         self.upsample = UpsamplingBlock()
 
     def forward(self, x):
@@ -65,6 +103,13 @@ class FTGSBlock(nn.Module):
         x = x.transpose(1, 2)
         x = x.reshape(B, F_2, C, T_2).permute(0, 2, 3, 1)
         x = x + skip
+        x = x.permute(0, 3, 2, 1).reshape(B * F_2, T_2, C)
+        x, _ = self.attention(
+            x, x, x,
+            need_weights=False,
+        )
+        x = x.reshape(B, F_2, T_2, C)
+        x = x.permute(0, 3, 2, 1)
         x = self.upsample(x, upsample_size)
         return x
 

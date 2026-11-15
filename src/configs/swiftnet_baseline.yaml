@@ -1,0 +1,25 @@
+defaults:
+  - baseline
+  - collate_fn: avss
+  - override model: swiftnet
+  - override metrics: audio
+  - override datasets: avssdataset_kaggle_cfg
+  - override transforms: waveform
+  - _self_
+
+loss_function:
+  _target_: src.loss.SI_SNRiLoss
+
+dataloader:
+  train:
+    batch_size: 1
+  inference:
+    batch_size: 1
+
+trainer:
+  device_tensors: [mix, s1, s2]
+  monitor: "min val_loss"
+
+writer:
+  project_name: dla_avss
+  run_name: swiftnet_baseline
