@@ -43,6 +43,7 @@ class FTGSBlock(nn.Module):
         freq_kernel_size=8,
         freq_hidden_size=32,
         time_hidden_size=64,
+        normalization="layernorm",
     ):
         super().__init__()
         self.freq_kernel_size = freq_kernel_size
@@ -54,7 +55,7 @@ class FTGSBlock(nn.Module):
         self.freq_rnn = RNNLSTMBlock(
             input_size=out_channels * freq_kernel_size,
             hidden_size=freq_hidden_size,
-            normalization="layernorm",
+            normalization=normalization,
             bidirectional=True,
         )
         self.freq_fold = nn.ConvTranspose1d(
@@ -63,7 +64,7 @@ class FTGSBlock(nn.Module):
         self.time_rnn = RNNLSTMBlock(
             input_size=out_channels,
             hidden_size=time_hidden_size,
-            normalization="layernorm",
+            normalization=normalization,
             bidirectional=False,
         )
         self.time_fold = nn.Linear(time_hidden_size, out_channels)

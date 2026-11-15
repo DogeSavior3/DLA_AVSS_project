@@ -6,6 +6,7 @@ out_channels: 64
 freq_kernel_size: 8
 freq_hidden_size: 32
 time_hidden_size: 64
+normalization: layernorm
 n_sources: 2
 n_fft: 1024
 win_length: 1024

@@ -3,32 +3,28 @@ defaults:
   - override datasets: avss_onebatch
   - _self_
 
-datasets:
-  train:
-    limit: 1
-    validate_index: false
-  val: ${datasets.train}
-  test: ${datasets.train}
+optimizer:
+  lr: 1e-3
 
 dataloader:
   train:
-    batch_size: 16
+    batch_size: 1
     num_workers: 0
   inference:
-    batch_size: 16
+    batch_size: 1
     num_workers: 0
 
 metrics:
   train:
     - _target_: src.metrics.SI_SNR
-      name: TRAIN_SI-SNR
+      name: SI-SNR
   inference:
     - _target_: src.metrics.SI_SNR
     - _target_: src.metrics.SI_SNRi
 
 trainer:
   log_step: 1
-  n_epochs: 100
+  n_epochs: 300
   epoch_len: 1
   monitor: "min val_loss"
   save_period: 100

@@ -1,0 +1,11 @@
+defaults:
+  - swiftnet_baseline
+  - override datasets: avss_vm
+  - override writer: cometml
+  - _self_
+
+data_dir: ???
+
+writer:
+  run_name: swiftnet_vm_baseline
+  mode: online

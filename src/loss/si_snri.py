@@ -31,8 +31,8 @@ class PITSI_SNRiLoss(SI_SNRiLoss):
             l12 = source_loss(pred1, s2, mixture)["loss"]
             l21 = source_loss(pred2, s1, mixture)["loss"]
             l22 = source_loss(pred2, s2, mixture)["loss"]
-            direct = l11 + l22
-            swapped = l21 + l12
+            direct = (l11 + l22) / 2
+            swapped = (l21 + l12) / 2
             losses.append(torch.stack([direct, swapped]))
 
         best_losses, best_indices = torch.stack(losses).min(dim=1)

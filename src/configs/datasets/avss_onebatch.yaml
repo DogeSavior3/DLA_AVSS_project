@@ -1,12 +1,10 @@
-defaults:
-  - avssdataset_kaggle_cfg
-  - _self_
-
 train:
-  limit: 16
+  _target_: src.datasets.AVSSDataset
+  data_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset/dla_dataset/dla_dataset"
+  split: train
+  limit: 1
+  validate_index: false
+  instance_transforms: ${transforms.instance_transforms}
+  index_dir: "/kaggle/input/datasets/mikhailkorol/avss-dataset"
 
-val:
-  limit: 16
-
-test:
-  limit: 16
+val: ${datasets.train}

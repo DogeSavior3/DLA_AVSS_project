@@ -1,0 +1,15 @@
+train:
+  _target_: src.datasets.AVSSDataset
+  data_dir: ${data_dir}
+  split: train
+  limit: null
+  instance_transforms: ${transforms.instance_transforms}
+  index_dir: null
+
+val:
+  _target_: src.datasets.AVSSDataset
+  data_dir: ${data_dir}
+  split: val
+  limit: null
+  instance_transforms: ${transforms.instance_transforms}
+  index_dir: null

@@ -16,6 +16,7 @@ class SwiftNetConfig(PreTrainedConfig):
         freq_kernel_size=8,
         freq_hidden_size=32,
         time_hidden_size=64,
+        normalization="layernorm",
         n_sources=2,
         n_fft=1024,
         win_length=1024,
@@ -29,6 +30,7 @@ class SwiftNetConfig(PreTrainedConfig):
         self.freq_kernel_size = freq_kernel_size
         self.freq_hidden_size = freq_hidden_size
         self.time_hidden_size = time_hidden_size
+        self.normalization = normalization
         self.n_sources = n_sources
         self.n_fft = n_fft
         self.win_length = win_length
@@ -46,6 +48,7 @@ class SwiftNet(PreTrainedModel):
         freq_kernel_size = config.freq_kernel_size
         freq_hidden_size = config.freq_hidden_size
         time_hidden_size = config.time_hidden_size
+        normalization = config.normalization
         n_sources = config.n_sources
         n_fft = config.n_fft
         win_length = config.win_length
@@ -71,6 +74,7 @@ class SwiftNet(PreTrainedModel):
             freq_kernel_size,
             freq_hidden_size,
             time_hidden_size,
+            normalization=normalization,
         )
         for _ in range(N-1):
             self.ftgs.append(
@@ -80,17 +84,28 @@ class SwiftNet(PreTrainedModel):
                     freq_kernel_size,
                     freq_hidden_size,
                     time_hidden_size,
+                    normalization=normalization,
                 )
             )
         self.mask_head = nn.Conv2d(out_channels, 2 * n_sources, 1)
+        self.debug_block = nn.Sequential(
+            nn.Conv2d(
+                in_channels,
+                out_channels,
+                kernel_size=3,
+                padding=1,
+            ),
+            nn.PReLU(),
+        )
         self.post_init()
 
     def forward(self, mix, video_features=None, **batch):
         x, spectrum = self.audio_encoder(mix)
         # x: [B, in_channels, T, F]
+        # x = self.debug_block(x)
         x = self.first_ftgs(x)
         # place for SAF and lightvid 
-        x = self.ftgs(x)
+        # x = self.ftgs(x)
         # x: [B, C, T, F]
         mask_parts = self.mask_head(x) # hell no
         B, _, T, F = mask_parts.shape
