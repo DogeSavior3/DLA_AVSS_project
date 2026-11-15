@@ -6,6 +6,7 @@ defaults:
 datasets:
   train:
     limit: 1
+    validate_index: false
   val: ${datasets.train}
   test: ${datasets.train}
 
