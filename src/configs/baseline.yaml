@@ -5,14 +5,11 @@ defaults:
   - datasets: example
   - dataloader: example
   - transforms: example
+  - lr_scheduler: step
   - _self_
 optimizer:
   _target_: torch.optim.Adam
   lr: 3e-4
-lr_scheduler:
-  _target_: torch.optim.lr_scheduler.StepLR
-  gamma: 0.9
-  step_size: ${trainer.epoch_len}
 loss_function:
   _target_: src.loss.ExampleLoss
 trainer:

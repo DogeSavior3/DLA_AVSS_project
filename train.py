@@ -9,13 +9,12 @@ from accelerate import (
     InitProcessGroupKwargs,
 )
 from huggingface_hub import create_repo
-from hydra.utils import instantiate
+from hydra.utils import get_class, instantiate
 from omegaconf import OmegaConf
 from transformers import AutoModel
 
 from src.datasets.data_utils import get_dataloaders
 from src.model import register_models
-from src.trainer import Trainer
 from src.utils.init_utils import set_random_seed, setup_saving_and_logging
 
 
@@ -141,7 +140,8 @@ def main(config):
             )
         )
 
-    trainer = Trainer(
+    trainer_class = get_class(config.trainer.get("_target_", "src.trainer.Trainer"))
+    trainer = trainer_class(
         accelerator=accelerator,
         device=device,
         model=model,
