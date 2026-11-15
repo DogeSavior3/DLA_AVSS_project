@@ -1,0 +1,38 @@
+defaults:
+  - swiftnet_baseline
+  - override datasets: avss_onebatch
+  - _self_
+
+datasets:
+  train:
+    limit: 1
+  val: ${datasets.train}
+  test: ${datasets.train}
+
+dataloader:
+  train:
+    batch_size: 16
+    num_workers: 0
+  inference:
+    batch_size: 16
+    num_workers: 0
+
+metrics:
+  train:
+    - _target_: src.metrics.SI_SNR
+      name: TRAIN_SI-SNR
+  inference:
+    - _target_: src.metrics.SI_SNR
+    - _target_: src.metrics.SI_SNRi
+
+lr_scheduler: null
+
+trainer:
+  log_step: 1
+  n_epochs: 100
+  epoch_len: 1
+  monitor: "min val_loss"
+  save_period: 100
+
+writer:
+  run_name: swiftnet_onebatch
