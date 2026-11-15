@@ -1,5 +1,4 @@
 from src.metrics.base_metric import BaseMetric
-from src.metrics.example import ExampleMetric
 from src.metrics.pesq import PESQ
 from src.metrics.sdr import SDR
 from src.metrics.sdri import SDRi
@@ -9,7 +8,6 @@ from src.metrics.stoi import STOI
 
 __all__ = [
     "BaseMetric",
-    "ExampleMetric",
     "PESQ",
     "SDR",
     "SDRi",

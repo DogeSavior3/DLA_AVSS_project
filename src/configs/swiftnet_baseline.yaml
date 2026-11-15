@@ -5,10 +5,11 @@ defaults:
   - override metrics: audio
   - override datasets: avssdataset_kaggle_cfg
   - override transforms: waveform
+  - override lr_scheduler: constant
   - _self_
 
 loss_function:
-  _target_: src.loss.SI_SNRiLoss
+  _target_: src.loss.PITSI_SNRiLoss
 
 dataloader:
   train:
@@ -17,6 +18,7 @@ dataloader:
     batch_size: 1
 
 trainer:
+  _target_: src.trainer.AVSSTrainer
   device_tensors: [mix, s1, s2]
   monitor: "min val_loss"
 
