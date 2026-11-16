@@ -607,7 +607,7 @@ class BaseTrainer:
             mode (str): train or inference. Defines which logging
                 rules to apply.
         """
-        return NotImplementedError()
+        raise NotImplementedError()
 
     def _log_scalars(self, metric_tracker: MetricTracker):
         """
@@ -649,7 +649,9 @@ class BaseTrainer:
         write_json(trainer_state, str(full_checkpoint_dir / "trainer_state.json"))
 
         # save accelerator state
-        self.accelerator.save_state(output_dir=full_checkpoint_dir, safe_serialization=False)
+        self.accelerator.save_state(
+            output_dir=full_checkpoint_dir, safe_serialization=False
+        )
 
         # save model weights
         unwrapped_model = self.accelerator.unwrap_model(self.model)
