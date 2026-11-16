@@ -4,7 +4,10 @@ defaults:
   - override writer: cometml
   - _self_
 
-data_dir: ???
+data_dir: /data/dla_dataset/dla_dataset
+
+trainer:
+  override: True
 
 writer:
   run_name: swiftnet_vm_baseline

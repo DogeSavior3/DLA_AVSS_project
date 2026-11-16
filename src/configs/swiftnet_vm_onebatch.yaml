@@ -1,0 +1,37 @@
+defaults:
+  - swiftnet_vm_baseline
+  - _self_
+
+datasets:
+  train:
+    limit: 1
+    validate_index: false
+  val: ${datasets.train}
+
+optimizer:
+  lr: 1e-3
+
+dataloader:
+  train:
+    batch_size: 1
+    num_workers: 0
+  inference:
+    batch_size: 1
+    num_workers: 0
+
+metrics:
+  train:
+    - _target_: src.metrics.SI_SNR
+      name: SI-SNR
+  inference:
+    - _target_: src.metrics.SI_SNR
+    - _target_: src.metrics.SI_SNRi
+
+trainer:
+  log_step: 1
+  n_epochs: 300
+  epoch_len: 1
+  save_period: 100
+
+writer:
+  run_name: swiftnet_vm_onebatch

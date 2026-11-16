@@ -106,6 +106,8 @@ class SwiftNet(PreTrainedModel):
         x = self.first_ftgs(x)
         # place for SAF and lightvid 
         # x = self.ftgs(x)
+        for block in self.ftgs:
+            x = x + block(x)
         # x: [B, C, T, F]
         mask_parts = self.mask_head(x) # hell no
         B, _, T, F = mask_parts.shape
