@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import numpy as np
+import torch
 from tqdm.auto import tqdm
 
 from src.datasets.base_dataset import BaseDataset
@@ -10,7 +12,7 @@ from src.utils.io_video import load_video
 
 class AVSSDataset(BaseDataset):
 
-    def __init__(self, data_dir=None, split="train", index=None, limit=None, shuffle_index=False, instance_transforms=None, index_dir=None, validate_index=True):
+    def __init__(self, data_dir=None, split="train", index=None, limit=None, shuffle_index=False, instance_transforms=None, index_dir=None, validate_index=True, use_video_features=False, embeddings_dir=None):
         self.data_dir = data_dir
         self.split = split
         self.validate_index = validate_index
@@ -27,11 +29,45 @@ class AVSSDataset(BaseDataset):
                 write_json(index, str(index_path))
         super().__init__(index=index, limit=limit, shuffle_index=shuffle_index, instance_transforms=instance_transforms)
 
+        self.use_video_features = use_video_features
+        if self.use_video_features:
+            self.embeddings_dir = (
+                Path(embeddings_dir)
+                if embeddings_dir is not None
+                else Path(data_dir) / "embeddings"
+            )
+            self._prepare_embeddings()
+
+    def _prepare_embeddings(self):
+        for record in self._index:
+            for source in ("s1", "s2"):
+                mouth_path = Path(record[f"video_{source}_path"])
+                record[f"embedding_{source}_path"] = str(
+                    self.embeddings_dir / mouth_path.name
+                )
+
+        if self.embeddings_dir.is_dir():
+            return
+
+        from src.video_encoder.video_encoder import VideoFeatureExtractor
+
+        self.embeddings_dir.mkdir(parents=True)
+        extractor = VideoFeatureExtractor()
+        mouth_paths = sorted((Path(self.data_dir) / "mouths").glob("*.npz"))
+
+        for mouth_path in tqdm(mouth_paths, desc="Extracting visual features"):
+            features = extractor(load_video(mouth_path))
+            np.savez(
+                self.embeddings_dir / mouth_path.name,
+                data=features.numpy(),
+            )
+
     def _create_index(self):
         data_dir = Path(self.data_dir)
         audio_dir = data_dir / "audio" / self.split
         mix_dir = audio_dir / "mix"
-        assert mix_dir.is_dir(), f"no mix dir"
+        if not mix_dir.is_dir():
+            raise ValueError("no mix dir")
 
         index = []
         for mix_path in tqdm(sorted(mix_dir.iterdir())):
@@ -85,10 +121,11 @@ class AVSSDataset(BaseDataset):
             if path is not None:
                 sample[key], _ = load_audio(path)
 
-        for key in ("video_s1", "video_s2"):
-            path = record.get(f"{key}_path")
-            if path is not None:
-                sample[key] = load_video(path)
+        if self.use_video_features:
+            sample["video_features"] = torch.stack([
+                load_video(record[f"embedding_{source}_path"])
+                for source in ("s1", "s2")
+            ])
 
         return self.preprocess_data(sample)
 
