@@ -2,7 +2,7 @@ import torch
 
 from src.metrics.tracker import MetricTracker
 from src.trainer.base_trainer import BaseTrainer
-from src.logger.utils import plot_spectrogram
+from src.logger.utils import plot_logmelspec
 
 
 class Trainer(BaseTrainer):
@@ -81,7 +81,7 @@ class Trainer(BaseTrainer):
         # such as audio, text or images, for example
 
         # logging scheme might be different for different partitions
-        self.log_spectrogram(
+        self.log_logmelspec(
             spectrum=batch["input_spectrum"],
             artifact_name="input_audio_spectrogram",
             plot_name="Input Audio Spectrogram",
@@ -91,7 +91,7 @@ class Trainer(BaseTrainer):
         # two sources!!!
         # batch["reconstructed"]: (B, SOURCES, ...)
         for source in range(batch["reconstructed"].shape[1]):
-            self.log_spectrogram(
+            self.log_logmelspec(
                 spectrum=batch["separated_spectrum"][:, source],
                 artifact_name=f"separated_audio_spectrogram_{source + 1}",
                 plot_name=f"Separated Audio Spectrogram {source + 1}",
@@ -101,8 +101,11 @@ class Trainer(BaseTrainer):
                 name=f"reconstructed_{source + 1}",
             )
 
-    def log_spectrogram(self, spectrum, artifact_name: str, plot_name: str, **batch):
-        image = plot_spectrogram(spectrum[0].detach().abs().cpu(), name=plot_name)
+    def log_logmelspec(self, spectrum, artifact_name: str, plot_name: str, **batch):
+        # TODO: add logmel params to batch dict or smth
+        image = plot_logmelspec(
+            spec=spectrum[0].detach().abs().cpu(), name=plot_name, **batch
+        )
         self.writer.add_image(artifact_name, image)
 
     def log_audio(
