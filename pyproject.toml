@@ -6,6 +6,7 @@ dependencies = [
     "accelerate>=1.15.0",
     "black",
     "comet-ml",
+    "gdown>=6.5.1",
     "hydra-core",
     "isort",
     "matplotlib",
@@ -25,3 +26,11 @@ dependencies = [
     "transformers==5.4.0",
     "wandb",
 ]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-dir]
+src = "src"
+lipreading = "third_party/lipreading/lipreading"
