@@ -1,0 +1,3 @@
+[submodule "third_party/lipreading"]
+	path = third_party/lipreading
+	url = https://github.com/mpc001/Lipreading_using_Temporal_Convolutional_Networks.git
