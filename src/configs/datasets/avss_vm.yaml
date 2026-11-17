@@ -1,5 +1,7 @@
 train:
   _target_: src.datasets.AVSSDataset
+  use_video_features: false
+  embeddings_dir: null
   data_dir: ${data_dir}
   split: train
   limit: null
@@ -8,6 +10,8 @@ train:
 
 val:
   _target_: src.datasets.AVSSDataset
+  use_video_features: false
+  embeddings_dir: null
   data_dir: ${data_dir}
   split: val
   limit: null

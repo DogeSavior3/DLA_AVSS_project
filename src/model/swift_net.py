@@ -2,7 +2,13 @@ import torch
 from torch import nn
 from transformers import PreTrainedConfig, PreTrainedModel
 
-from src.model.swift_net_blocks import AudioDecoderBlock, AudioEncoderBlock, FTGSBlock
+from src.model.fusion.saf import SAFBlock
+from src.model.swift_net_blocks import (
+    AudioDecoderBlock,
+    AudioEncoderBlock,
+    FTGSBlock,
+    LightVidBlock,
+)
 
 
 class SwiftNetConfig(PreTrainedConfig):
@@ -21,6 +27,7 @@ class SwiftNetConfig(PreTrainedConfig):
         n_fft=1024,
         win_length=1024,
         hop_length=256,
+        use_video_features=False,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -35,6 +42,7 @@ class SwiftNetConfig(PreTrainedConfig):
         self.n_fft = n_fft
         self.win_length = win_length
         self.hop_length = hop_length
+        self.use_video_features = use_video_features
 
 
 class SwiftNet(PreTrainedModel):
@@ -87,7 +95,13 @@ class SwiftNet(PreTrainedModel):
                     normalization=normalization,
                 )
             )
-        self.mask_head = nn.Conv2d(out_channels, 2 * n_sources, 1)
+        self.use_video_features = config.use_video_features
+        if self.use_video_features:
+            self.lightvid = LightVidBlock()
+            self.saf = SAFBlock(audio_channels=out_channels)
+
+        mask_sources = 1 if self.use_video_features else n_sources
+        self.mask_head = nn.Conv2d(out_channels, 2 * mask_sources, 1)
         self.debug_block = nn.Sequential(
             nn.Conv2d(
                 in_channels,
@@ -100,22 +114,29 @@ class SwiftNet(PreTrainedModel):
         self.post_init()
 
     def forward(self, mix, video_features=None, **batch):
+        B = mix.shape[0]
         x, spectrum = self.audio_encoder(mix)
-        # x: [B, in_channels, T, F]
-        # x = self.debug_block(x)
         x = self.first_ftgs(x)
-        # place for SAF and lightvid
-        # x = self.ftgs(x)
+        # x: [B, C, T, F]
+
+        if self.use_video_features:
+            video = video_features.flatten(0, 1).transpose(1, 2)
+            # video: [2B, Cv, Tv]
+            video = self.lightvid(video)
+
+            x = x.repeat_interleave(self.n_sources, dim=0)
+            # x: [2B, C, T, F]
+            x = self.saf(x, video)
+
         for block in self.ftgs:
             x = x + block(x)
-        # x: [B, C, T, F]
-        mask_parts = self.mask_head(x)  # hell no
-        B, _, T, F = mask_parts.shape
+
+        mask_parts = self.mask_head(x)
+        _, _, T, F = mask_parts.shape
         mask_parts = mask_parts.reshape(B, self.n_sources, 2, T, F)
         masks = torch.complex(mask_parts[:, :, 0], mask_parts[:, :, 1])
-        # masks: [B, n_sources, T, F]
         masks = masks.transpose(2, 3)
-        # masks: [B, n_sources, F, T]
+        # masks: [B, 2, F, T]
         separated_spectrum = spectrum.unsqueeze(1) * masks
         reconstructed = self.audio_decoder(separated_spectrum, length=mix.shape[-1])
 

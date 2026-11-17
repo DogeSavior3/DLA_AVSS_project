@@ -35,6 +35,29 @@ class AudioDecoderBlock(nn.Module):
         return self.inverse_spectrogram(separated_spectrum, length=length)
 
 
+class LightVidBlock(nn.Module):
+    def __init__(self, in_channels=512, hidden_channels=128):
+        super().__init__()
+        self.conv = nn.Conv1d(in_channels, in_channels, kernel_size=1)
+        self.proj_in = nn.Conv1d(in_channels, hidden_channels, kernel_size=1)
+        self.rnn = RNNLSTMBlock(
+            input_size=hidden_channels,
+            hidden_size=hidden_channels,
+            normalization="layernorm",
+            bidirectional=False,
+        )
+        self.proj_out = nn.Conv1d(hidden_channels, in_channels, kernel_size=1)
+
+    def forward(self, x):
+        # x: [B, C, T]
+        skip = x
+        x = self.conv(x)
+        x = self.proj_in(x)
+        x = self.rnn(x.transpose(1, 2))
+        x = self.proj_out(x.transpose(1, 2))
+        return x + skip
+
+
 class FTGSBlock(nn.Module):
     def __init__(
         self,

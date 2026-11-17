@@ -8,6 +8,7 @@ freq_hidden_size: 32
 time_hidden_size: 64
 normalization: layernorm
 n_sources: 2
+use_video_features: false
 n_fft: 1024
 win_length: 1024
 hop_length: 256
