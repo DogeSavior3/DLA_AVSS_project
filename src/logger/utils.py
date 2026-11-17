@@ -1,8 +1,9 @@
 import io
 
 import matplotlib.pyplot as plt
-import PIL
+from PIL import Image
 from torchvision.transforms import ToTensor
+from torchaudio.transforms import MelScale, AmplitudeToDB
 
 plt.switch_backend("agg")  # fix RuntimeError: main thread is not in main loop
 
@@ -35,7 +36,43 @@ def plot_images(imgs, config):
     plt.savefig(buf, format="png", bbox_inches="tight")
     buf.seek(0)
     # convert buffer to Tensor
-    image = ToTensor()(PIL.Image.open(buf))
+    image = ToTensor()(Image.open(buf))
+
+    plt.close()
+
+    return image
+
+
+def plot_logmelspec(
+    spec, n_mels=120, n_fft=1024, sample_rate=16000, name=None, **kwargs
+):
+    """
+    Plot spectrogram
+
+    Args:
+        spectrogram (Tensor): spectrogram tensor.
+        name (None | str): optional name.
+    Returns:
+        image (Image): image of the logmelspectrogram
+    """
+    mel = MelScale(
+        n_mels=n_mels,
+        sample_rate=sample_rate,
+        n_stft=n_fft // 2 + 1,
+    )(spec.abs().square())
+
+    mel = AmplitudeToDB()(mel)
+
+    plt.figure(figsize=(20, 5))
+    plt.pcolormesh(mel)
+    plt.xlabel("Time")
+    plt.ylabel("Frequency")
+    plt.title(name)
+    buf = io.BytesIO()
+    plt.savefig(buf, format="png")
+    buf.seek(0)
+
+    image = Image.open(buf).convert("RGB")
 
     plt.close()
 

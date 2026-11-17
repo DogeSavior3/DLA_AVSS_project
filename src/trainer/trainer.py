@@ -2,6 +2,7 @@ import torch
 
 from src.metrics.tracker import MetricTracker
 from src.trainer.base_trainer import BaseTrainer
+from src.logger.utils import plot_logmelspec
 
 
 class Trainer(BaseTrainer):
@@ -80,9 +81,46 @@ class Trainer(BaseTrainer):
         # such as audio, text or images, for example
 
         # logging scheme might be different for different partitions
-        if mode == "train":  # the method is called only every self.log_step steps
-            # Log Stuff
-            pass
-        else:
-            # Log Stuff
-            pass
+        self.log_logmelspec(
+            spectrum=batch["input_spectrum"],
+            artifact_name="input_audio_spectrogram",
+            plot_name="Input Audio Spectrogram",
+            **batch,
+        )
+        self.log_audio(audio=batch["input_audio"], name="input_audio", **batch)
+        # two sources!!!
+        # batch["reconstructed"]: (B, SOURCES, ...)
+        for source in range(batch["reconstructed"].shape[1]):
+            self.log_logmelspec(
+                spectrum=batch["separated_spectrum"][:, source],
+                artifact_name=f"separated_audio_spectrogram_{source + 1}",
+                plot_name=f"Separated Audio Spectrogram {source + 1}",
+            )
+            self.log_audio(
+                audio=batch["reconstructed"][:, source],
+                name=f"reconstructed_{source + 1}",
+            )
+
+    def log_logmelspec(self, spectrum, artifact_name: str, plot_name: str, **batch):
+        # TODO: add logmel params to batch dict or smth
+        image = plot_logmelspec(
+            spec=spectrum[0].detach().abs().cpu(), name=plot_name, **batch
+        )
+        self.writer.add_image(artifact_name, image)
+
+    def log_audio(
+        self, audio, audio_length=None, sample_rate=16000, name="audio", **batch
+    ):
+        # первый из батча обрезаем до длины
+        wav = audio[0].detach().cpu()  # [1, T]
+        if audio_length is not None:
+            wav = wav[
+                :,
+                : int(
+                    audio_length[0].detach()
+                    if hasattr(audio_length[0], "item")
+                    else audio_length[0]
+                ),
+            ]
+        # 1 канал
+        self.writer.add_audio(name, wav.squeeze(0), sample_rate=sample_rate)

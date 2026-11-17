@@ -76,7 +76,7 @@ class SwiftNet(PreTrainedModel):
             time_hidden_size,
             normalization=normalization,
         )
-        for _ in range(N-1):
+        for _ in range(N - 1):
             self.ftgs.append(
                 FTGSBlock(
                     out_channels,
@@ -104,12 +104,12 @@ class SwiftNet(PreTrainedModel):
         # x: [B, in_channels, T, F]
         # x = self.debug_block(x)
         x = self.first_ftgs(x)
-        # place for SAF and lightvid 
+        # place for SAF and lightvid
         # x = self.ftgs(x)
         for block in self.ftgs:
             x = x + block(x)
         # x: [B, C, T, F]
-        mask_parts = self.mask_head(x) # hell no
+        mask_parts = self.mask_head(x)  # hell no
         B, _, T, F = mask_parts.shape
         mask_parts = mask_parts.reshape(B, self.n_sources, 2, T, F)
         masks = torch.complex(mask_parts[:, :, 0], mask_parts[:, :, 1])
@@ -118,4 +118,10 @@ class SwiftNet(PreTrainedModel):
         # masks: [B, n_sources, F, T]
         separated_spectrum = spectrum.unsqueeze(1) * masks
         reconstructed = self.audio_decoder(separated_spectrum, length=mix.shape[-1])
-        return {"reconstructed": reconstructed}
+
+        return {
+            "reconstructed": reconstructed,
+            "input_audio": mix,
+            "separated_spectrum": separated_spectrum,
+            "input_spectrum": spectrum,
+        }
