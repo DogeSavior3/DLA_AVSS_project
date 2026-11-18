@@ -103,6 +103,8 @@ def get_dataloaders(config, accelerator, logger):
             raise_error_for_small_datasets = dataloader_config.pop(
                 "raise_error_for_small_datasets", False
             )
+            if dataloader_config.get("num_workers", 0) == 0:
+                dataloader_config.persistent_workers = False
 
         if dataloader_config.batch_size > len(dataset):
             if raise_error_for_small_datasets:
