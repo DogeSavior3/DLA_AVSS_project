@@ -2,6 +2,7 @@ import os
 import shutil
 from abc import abstractmethod
 from copy import deepcopy
+from pathlib import PurePosixPath
 
 import torch
 from huggingface_hub import snapshot_download, upload_folder
@@ -624,6 +625,12 @@ class BaseTrainer:
         for metric_name in metric_tracker.keys():
             self.writer.add_scalar(f"{metric_name}", metric_tracker.avg(metric_name))
 
+    def _hf_run_prefix(self):
+        run_name = PurePosixPath(str(self.config.writer.run_name))
+        if run_name.is_absolute() or ".." in run_name.parts or str(run_name) == ".":
+            raise ValueError("HF run name must be a nonempty relative path")
+        return f"runs/{run_name.as_posix()}"
+
     def _save_checkpoint_in_dir(self, dir_name):
         """
         Save the checkpoint in the requested directory name.
@@ -683,13 +690,15 @@ class BaseTrainer:
                 )
 
             if self.cfg_trainer.hf_push_to_hub:
-                upload_folder(
-                    repo_id=self.cfg_trainer.hf_repo_id,
-                    folder_path=full_checkpoint_dir,
-                    path_in_repo="checkpoint-last",  # rename
-                    commit_message=f"Update latest checkpoint ({dir_name})",
-                    delete_patterns="checkpoint-last/*",  # remove old data
-                )
+                prefix = self._hf_run_prefix()
+                # Keep best/periodic checkpoints and the latest state within this run.
+                for checkpoint_name in dict.fromkeys((dir_name, "checkpoint-last")):
+                    upload_folder(
+                        repo_id=self.cfg_trainer.hf_repo_id,
+                        folder_path=full_checkpoint_dir,
+                        path_in_repo=f"{prefix}/{checkpoint_name}",
+                        commit_message=f"{self.config.writer.run_name}: update {checkpoint_name}",
+                    )
 
     def _save_checkpoint(self, save_best=False, only_best=False):
         """
@@ -733,12 +742,25 @@ class BaseTrainer:
                 'config.trainer.hf_repo_id'.
         """
         if resume_path == "huggingface":
+            hf_checkpoint_path = self.cfg_trainer.get("hf_checkpoint_path")
+            if not hf_checkpoint_path:
+                hf_checkpoint_path = f"{self._hf_run_prefix()}/checkpoint-last"
+            hf_checkpoint_path = PurePosixPath(hf_checkpoint_path)
+            if hf_checkpoint_path.is_absolute() or ".." in hf_checkpoint_path.parts:
+                raise ValueError("hf_checkpoint_path must be a relative repository path")
             if self.accelerator.is_main_process:
                 snapshot_download(
                     repo_id=self.cfg_trainer.hf_repo_id,
                     local_dir=self.checkpoint_dir,
+                    allow_patterns=f"{hf_checkpoint_path.as_posix()}/*",
                 )
-            resume_path = self.checkpoint_dir / "checkpoint-last"
+            self.accelerator.wait_for_everyone()
+            resume_path = self.checkpoint_dir / hf_checkpoint_path.as_posix()
+            if not (resume_path / "trainer_state.json").is_file():
+                raise FileNotFoundError(
+                    f"Checkpoint not found at {hf_checkpoint_path}; set trainer.hf_checkpoint_path "
+                    "to the desired run checkpoint (or checkpoint-last for legacy uploads)."
+                )
         self.accelerator.wait_for_everyone()
 
         if self.accelerator.is_main_process:

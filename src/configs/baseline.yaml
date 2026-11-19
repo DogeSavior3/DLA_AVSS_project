@@ -30,4 +30,5 @@ trainer:
   hf_push_to_hub: False
   hf_repo_id: null
   hf_repo_is_private: True
+  hf_checkpoint_path: null # defaults to runs/<run_name>/checkpoint-last
   find_unused_parameters: False # DDP configuration
