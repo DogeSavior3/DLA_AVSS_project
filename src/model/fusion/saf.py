@@ -15,4 +15,4 @@ class SAFBlock(nn.Module):
         params = self.conv(video)
         params = F.interpolate(params, size=audio.shape[2], mode="nearest")
         gamma, beta = params.chunk(2, dim=1)
-        return audio * gamma.unsqueeze(-1) + beta.unsqueeze(-1)
+        return audio * (1 + gamma.unsqueeze(-1)) + beta.unsqueeze(-1)
