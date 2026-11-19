@@ -36,14 +36,14 @@ class AudioDecoderBlock(nn.Module):
 
 
 class LightVidBlock(nn.Module):
-    def __init__(self, in_channels=512, hidden_channels=128):
+    def __init__(self, in_channels=512, hidden_channels=128, normalization="layernorm"):
         super().__init__()
         self.conv = nn.Conv1d(in_channels, in_channels, kernel_size=1)
         self.proj_in = nn.Conv1d(in_channels, hidden_channels, kernel_size=1)
         self.rnn = RNNLSTMBlock(
             input_size=hidden_channels,
             hidden_size=hidden_channels,
-            normalization="layernorm",
+            normalization=normalization,
             bidirectional=False,
         )
         self.proj_out = nn.Conv1d(hidden_channels, in_channels, kernel_size=1)
