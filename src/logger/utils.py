@@ -58,7 +58,7 @@ def plot_logmelspec(
     mel = MelScale(
         n_mels=n_mels,
         sample_rate=sample_rate,
-        n_stft=n_fft // 2 + 1,
+        n_stft=spec.shape[-2],
     )(spec.abs().square())
 
     mel = AmplitudeToDB()(mel)
