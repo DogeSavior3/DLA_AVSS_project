@@ -45,7 +45,10 @@ class CometMLWriter:
             self.run_id = run_id
 
             resume = False
-            if project_config["trainer"].get("resume_from") is not None:
+            if (
+                project_config["trainer"].get("resume_from") is not None
+                and not project_config["trainer"].get("resume_new_run", False)
+            ):
                 resume = True
 
             if resume:

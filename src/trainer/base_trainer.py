@@ -1,6 +1,7 @@
 import os
 import shutil
 from abc import abstractmethod
+from copy import deepcopy
 
 import torch
 from huggingface_hub import snapshot_download, upload_folder
@@ -767,7 +768,24 @@ class BaseTrainer:
                     "Warning: Architecture configuration given in the config file is different from that "
                     "of the checkpoint. This may yield an exception when state_dict is loaded."
                 )
+        reset_schedule = self.cfg_trainer.get("reset_lr_scheduler_on_resume", False)
+        fresh_schedule = deepcopy(self.lr_scheduler.state_dict()) if reset_schedule else None
         self.accelerator.load_state(resume_path)
+        if reset_schedule:
+            # Restore optimizer moments, but restart the requested lower-LR schedule.
+            self.lr_scheduler.load_state_dict(fresh_schedule)
+            for group, base_lr, current_lr in zip(
+                self.optimizer.param_groups,
+                fresh_schedule["base_lrs"],
+                fresh_schedule["_last_lr"],
+            ):
+                group["initial_lr"] = base_lr
+                group["lr"] = current_lr
+            if self.accelerator.is_main_process:
+                self.logger.info(
+                    f"Restarted LR schedule after resume: base_lrs={fresh_schedule['base_lrs']}, "
+                    f"initial_lrs={fresh_schedule['_last_lr']}"
+                )
 
         if self.seen_dataloader_batches == 0:
             # to avoid repeating the dataloader state twice,
