@@ -1,0 +1,7 @@
+# Linear warmup for one training epoch, then cosine decay.
+_target_: transformers.get_cosine_with_min_lr_schedule_with_warmup
+num_warmup_steps: ${trainer.epoch_len}
+num_training_steps:
+  _target_: operator.mul
+  _args_: ["${trainer.n_epochs}", "${trainer.epoch_len}"]
+min_lr: 1e-4

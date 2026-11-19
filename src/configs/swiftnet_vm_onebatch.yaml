@@ -1,5 +1,6 @@
 defaults:
   - swiftnet_vm_baseline
+  - override lr_scheduler: constant
   - _self_
 
 datasets:

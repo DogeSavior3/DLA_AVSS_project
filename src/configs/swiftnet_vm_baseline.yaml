@@ -2,9 +2,13 @@ defaults:
   - swiftnet_baseline
   - override datasets: avss_vm
   - override writer: cometml
+  - override lr_scheduler: warmup_cosine
   - _self_
 
 data_dir: /data/dla_dataset/dla_dataset
+
+optimizer:
+  lr: 1e-3
 
 trainer:
   override: True
