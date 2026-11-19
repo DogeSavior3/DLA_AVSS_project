@@ -15,11 +15,15 @@ class AudioEncoderBlock(nn.Module):
             power=None,
         )
         self.conv = nn.Conv2d(3, out_channels, kernel_size=3, padding=1)
+        self.norm = nn.LayerNorm(out_channels)
+        self.activation = nn.PReLU(out_channels)
 
     def forward(self, mix):
         spectrum = self.spectrogram(mix)
         x = torch.stack([spectrum.abs(), spectrum.real, spectrum.imag], dim=1).transpose(2, 3)
-        return self.conv(x), spectrum
+        x = self.conv(x)
+        x = self.norm(x.permute(0, 2, 3, 1)).permute(0, 3, 1, 2)
+        return self.activation(x), spectrum
 
 
 class AudioDecoderBlock(nn.Module):
