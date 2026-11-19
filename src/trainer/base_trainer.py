@@ -211,8 +211,9 @@ class BaseTrainer:
                     logs, not_improved_count
                 )
 
-                if epoch % self.save_period == 0 or best:
-                    self._save_checkpoint(save_best=best, only_best=True)
+                save_best = best and self.cfg_trainer.save_best
+                if epoch % self.save_period == 0 or save_best:
+                    self._save_checkpoint(save_best=save_best, only_best=True)
 
                 if stop_process:  # early_stop
                     self.accelerator.set_trigger()
