@@ -7,6 +7,7 @@ dependencies = [
     "black",
     "comet-ml",
     "gdown>=6.5.1",
+    "hf>=1.33.0",
     "hydra-core",
     "isort",
     "matplotlib",
