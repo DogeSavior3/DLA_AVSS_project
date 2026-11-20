@@ -4,7 +4,7 @@ from transformers import PreTrainedConfig, PreTrainedModel
 
 from src.model.fusion.saf import SAFBlock
 from src.model.swift_net_blocks import (
-    AudioDecoderBlock,
+    AudioDecoderBlockWithComplexCorrection,
     AudioEncoderBlock,
     FTGSBlock,
     LightVidBlock,
@@ -61,7 +61,7 @@ class SwiftNet(PreTrainedModel):
             win_length=config.win_length,
             hop_length=config.hop_length,
         )
-        self.audio_decoder = AudioDecoderBlock(
+        self.audio_decoder = AudioDecoderBlockWithComplexCorrection(
             n_fft=config.n_fft,
             win_length=config.win_length,
             hop_length=config.hop_length,
@@ -102,6 +102,13 @@ class SwiftNet(PreTrainedModel):
             nn.PReLU(),
         )
         self.post_init()
+
+    def _init_weights(self, module):
+        if module is self.audio_decoder.spectral_correction:
+            nn.init.zeros_(module.weight)
+            nn.init.zeros_(module.bias)
+        else:
+            super()._init_weights(module)
 
     def forward(self, mix, video_features=None, **batch):
         B = mix.shape[0]

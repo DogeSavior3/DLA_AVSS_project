@@ -39,6 +39,26 @@ class AudioDecoderBlock(nn.Module):
         return self.inverse_spectrogram(separated_spectrum, length=length)
 
 
+class AudioDecoderBlockWithComplexCorrection(AudioDecoderBlock):
+    def __init__(self, n_fft=1024, win_length=1024, hop_length=256):
+        super().__init__(n_fft=n_fft, win_length=win_length, hop_length=hop_length)
+        self.spectral_correction = nn.Conv2d(2, 2, kernel_size=3, padding=1)
+        nn.init.zeros_(self.spectral_correction.weight)
+        nn.init.zeros_(self.spectral_correction.bias)
+
+    def forward(self, separated_spectrum, length):
+        # separated_spectrum: [B, sources, F, T]
+        B, sources, F, T = separated_spectrum.shape
+        x = torch.stack([separated_spectrum.real, separated_spectrum.imag], dim=2)
+        x = x.reshape(B * sources, 2, F, T)
+
+        delta = self.spectral_correction(x).to(x.dtype)
+        delta = torch.complex(delta[:, 0], delta[:, 1]).reshape(B, sources, F, T)
+        corrected_spectrum = separated_spectrum + delta
+
+        return super().forward(corrected_spectrum, length=length)
+
+
 class LightVidBlock(nn.Module):
     def __init__(self, in_channels=512, hidden_channels=128, normalization="layernorm"):
         super().__init__()
