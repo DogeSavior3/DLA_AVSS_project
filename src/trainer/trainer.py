@@ -41,8 +41,7 @@ class Trainer(BaseTrainer):
                 grad_norm = None
                 self.accelerator.backward(batch["loss"])
                 if self.accelerator.sync_gradients:
-                    grad_norm = self._get_grad_norm()
-                    self._clip_grad_norm()
+                    grad_norm = self._clip_grad_norm()
                     self.optimizer.step()
                     optimizer_step_was_skipped = (
                         self.accelerator.optimizer_step_was_skipped

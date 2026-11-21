@@ -553,14 +553,18 @@ class BaseTrainer:
 
     def _clip_grad_norm(self):
         """
-        Clips the gradient norm by the value defined in
-        config.trainer.max_grad_norm
+        Unscales gradients, optionally clips them, and returns their norm
+        before clipping for logging. Only runs at an accumulation boundary.
         """
-        if self.config["trainer"].get("max_grad_norm", None) is not None:
-            if self.accelerator.sync_gradients:  # safe in gradient accumulation cases
-                self.accelerator.clip_grad_norm_(
-                    self.model.parameters(), self.config["trainer"]["max_grad_norm"]
-                )
+        if not self.accelerator.sync_gradients:
+            return None
+        max_norm = self.config["trainer"].get("max_grad_norm", None)
+        if max_norm is not None:
+            # Accelerate unscales internally; do not unscale a second time.
+            norm = self.accelerator.clip_grad_norm_(self.model.parameters(), max_norm)
+            return norm.item() if torch.is_tensor(norm) else norm
+        self.accelerator.unscale_gradients(optimizer=self.optimizer)
+        return self._get_grad_norm()
 
     @torch.no_grad()
     def _get_grad_norm(self, norm_type=2):
@@ -748,7 +752,9 @@ class BaseTrainer:
                 hf_checkpoint_path = f"{self._hf_run_prefix()}/checkpoint-last"
             hf_checkpoint_path = PurePosixPath(hf_checkpoint_path)
             if hf_checkpoint_path.is_absolute() or ".." in hf_checkpoint_path.parts:
-                raise ValueError("hf_checkpoint_path must be a relative repository path")
+                raise ValueError(
+                    "hf_checkpoint_path must be a relative repository path"
+                )
             if self.accelerator.is_main_process:
                 snapshot_download(
                     repo_id=self.cfg_trainer.hf_repo_id,
