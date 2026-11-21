@@ -1,0 +1,41 @@
+_target_: transformers.AutoConfig.for_model
+_args_: [swiftnet]
+# Each pass applies all N_blocks in order, reusing their weights across passes.
+first_ftgs:
+  N: 1
+  N_blocks: 1
+  learnable_residual: false
+  residual_init: 1.0  # Scalar per block; used when enabled.
+shared_ftgs:
+  N: 12
+  N_blocks: 1
+  learnable_residual: false
+  residual_init: 1.0
+in_channels: 64
+out_channels: 64
+freq_kernel_size: 8
+freq_hidden_size: 64
+time_hidden_size: 64
+normalization: layernorm
+n_sources: 2
+use_video_features: true
+n_fft: 1024
+win_length: 1024
+hop_length: 256
+video_hidden_size: 128
+
+# Final STFT processing before iSTFT: none | simple | fancy.
+# Only parameters of the selected type are used.
+audio_decoder:
+  type: fancy
+  simple:
+    kernel_size: 3
+    bias: true
+    zero_init: true
+  fancy:
+    k: 3
+    kernel_size: 3          # First convolution mixes real and imag.
+    output_kernel_size: 3   # Second convolution processes channels independently.
+    activation: prelu      # prelu | relu | gelu | silu
+    bias: true
+    zero_init: true         # Initialize each residual branch output to zero.
