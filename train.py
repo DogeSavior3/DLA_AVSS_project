@@ -84,6 +84,16 @@ def main(config):
     if accelerator.is_main_process:
         logger.info(model)
         model_arch = type(model).__name__
+        total_parameters = sum(p.numel() for p in model.parameters())
+        trainable_parameters = sum(
+            p.numel() for p in model.parameters() if p.requires_grad
+        )
+        logger.info(
+            f"Model parameters ({model_arch}):\n"
+            f"    Total: {total_parameters:,}\n"
+            f"    Trainable: {trainable_parameters:,}\n"
+            f"    Frozen: {total_parameters - trainable_parameters:,}"
+        )
     model.to(device)
 
     # get function handles of loss and metrics
