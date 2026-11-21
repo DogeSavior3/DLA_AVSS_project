@@ -9,7 +9,18 @@ defaults:
   - _self_
 
 loss_function:
-  _target_: src.loss.PITSI_SNRiLoss
+  _target_: src.loss.WeightedSumLoss
+  primary:
+    _target_: src.loss.PITSI_SNRiLoss
+  auxiliary:
+    ms_stft:
+      _target_: src.loss.MSSTFTLoss
+      fft_sizes: [256, 512, 1024]
+      hop_sizes: [64, 128, 256]
+      win_lengths: [256, 512, 1024]
+  weights:
+    primary: 1.0
+    ms_stft: 0.0
 
 dataloader:
   train:
@@ -23,5 +34,6 @@ trainer:
   monitor: "min val_loss"
 
 writer:
+  loss_names: [loss, primary_loss, ms_stft_loss]
   project_name: dla_avss
   run_name: swiftnet_baseline

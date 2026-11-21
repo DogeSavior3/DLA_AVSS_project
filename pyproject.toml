@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.13, <3.14"
 dependencies = [
     "accelerate>=1.15.0",
+    "auraloss>=0.4.0",
     "black",
     "comet-ml",
     "gdown>=6.5.1",
