@@ -1,10 +1,10 @@
 _target_: transformers.AutoConfig.for_model
 _args_: [swiftnet]
-N: 6
+N: 3
 in_channels: 64
 out_channels: 64
 freq_kernel_size: 8
-freq_hidden_size: 32
+freq_hidden_size: 64
 time_hidden_size: 64
 normalization: layernorm
 n_sources: 2
@@ -12,3 +12,19 @@ use_video_features: false
 n_fft: 1024
 win_length: 1024
 hop_length: 256
+
+# Final STFT processing before iSTFT: none | simple | fancy.
+# Only parameters of the selected type are used.
+audio_decoder:
+  type: fancy
+  simple:
+    kernel_size: 3
+    bias: true
+    zero_init: true
+  fancy:
+    k: 3
+    kernel_size: 3          # First convolution mixes real and imag.
+    output_kernel_size: 3   # Second convolution processes channels independently.
+    activation: prelu      # prelu | relu | gelu | silu
+    bias: true
+    zero_init: true         # Initialize each residual branch output to zero.

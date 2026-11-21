@@ -13,7 +13,9 @@ class AVSSTrainer(Trainer):
     def process_batch(self, batch):
         batch, optimizer_did_step, grad_norm = super().process_batch(batch)
         reconstructed = batch["reconstructed"]
-        permutation = batch.pop("pit_permutation")
+        permutation = batch.pop("pit_permutation", None)
+        if permutation is None:
+            return batch, optimizer_did_step, grad_norm
         batch["reconstructed"] = reconstructed.gather(
             1, permutation.unsqueeze(-1).expand_as(reconstructed)
         )
