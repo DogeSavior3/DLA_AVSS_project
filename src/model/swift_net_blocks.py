@@ -20,7 +20,9 @@ class AudioEncoderBlock(nn.Module):
 
     def forward(self, mix):
         spectrum = self.spectrogram(mix)
-        x = torch.stack([spectrum.abs(), spectrum.real, spectrum.imag], dim=1).transpose(2, 3)
+        x = torch.stack(
+            [spectrum.abs(), spectrum.real, spectrum.imag], dim=1
+        ).transpose(2, 3)
         x = self.conv(x)
         x = self.norm(x.permute(0, 2, 3, 1)).permute(0, 3, 1, 2)
         return self.activation(x), spectrum
@@ -39,12 +41,44 @@ class AudioDecoderBlock(nn.Module):
         return self.inverse_spectrogram(separated_spectrum, length=length)
 
 
+def _correction_conv(kernel_size, groups=1, bias=True, zero_init=False):
+    if (
+        isinstance(kernel_size, bool)
+        or not isinstance(kernel_size, int)
+        or kernel_size < 1
+        or kernel_size % 2 == 0
+    ):
+        raise ValueError("Correction kernel sizes must be positive odd integers")
+    conv = nn.Conv2d(
+        2,
+        2,
+        kernel_size=kernel_size,
+        padding=kernel_size // 2,
+        groups=groups,
+        bias=bias,
+    )
+    conv._zero_init_correction = zero_init
+    if zero_init:
+        nn.init.zeros_(conv.weight)
+        if conv.bias is not None:
+            nn.init.zeros_(conv.bias)
+    return conv
+
+
 class AudioDecoderBlockWithComplexCorrection(AudioDecoderBlock):
-    def __init__(self, n_fft=1024, win_length=1024, hop_length=256):
+    def __init__(
+        self,
+        n_fft=1024,
+        win_length=1024,
+        hop_length=256,
+        kernel_size=3,
+        bias=True,
+        zero_init=True,
+    ):
         super().__init__(n_fft=n_fft, win_length=win_length, hop_length=hop_length)
-        self.spectral_correction = nn.Conv2d(2, 2, kernel_size=3, padding=1)
-        nn.init.zeros_(self.spectral_correction.weight)
-        nn.init.zeros_(self.spectral_correction.bias)
+        self.spectral_correction = _correction_conv(
+            kernel_size, bias=bias, zero_init=zero_init
+        )
 
     def forward(self, separated_spectrum, length):
         # separated_spectrum: [B, sources, F, T]
@@ -56,7 +90,76 @@ class AudioDecoderBlockWithComplexCorrection(AudioDecoderBlock):
         delta = torch.complex(delta[:, 0], delta[:, 1]).reshape(B, sources, F, T)
         corrected_spectrum = separated_spectrum + delta
 
-        return super().forward(corrected_spectrum, length=length)
+        return super().forward(corrected_spectrum, length=length), corrected_spectrum
+
+
+class _ComplexCorrectionResidualBlock(nn.Module):
+    def __init__(
+        self,
+        kernel_size=3,
+        output_kernel_size=3,
+        activation="prelu",
+        bias=True,
+        zero_init=True,
+    ):
+        super().__init__()
+        # Mix real/imag first; output_conv processes the two channels independently.
+        self.input_conv = _correction_conv(kernel_size, bias=bias)
+        activations = {
+            "prelu": lambda: nn.PReLU(num_parameters=2),
+            "relu": nn.ReLU,
+            "gelu": nn.GELU,
+            "silu": nn.SiLU,
+        }
+        if activation not in activations:
+            raise ValueError(
+                f"Unknown correction activation: {activation}; choose from {tuple(activations)}"
+            )
+        self.activation = activations[activation]()
+        self.output_conv = _correction_conv(
+            output_kernel_size, groups=2, bias=bias, zero_init=zero_init
+        )
+
+    def forward(self, x):
+        delta = self.output_conv(self.activation(self.input_conv(x)))
+        return x + delta.to(x.dtype)
+
+
+class AudioDecoderBlockWithComplexCorrectionFancy(AudioDecoderBlock):
+    """Apply k residual blocks with mixed then channelwise convolutions, then iSTFT."""
+
+    def __init__(
+        self,
+        n_fft=1024,
+        win_length=1024,
+        hop_length=256,
+        k=1,
+        kernel_size=3,
+        output_kernel_size=3,
+        activation="prelu",
+        bias=True,
+        zero_init=True,
+    ):
+        super().__init__(n_fft=n_fft, win_length=win_length, hop_length=hop_length)
+        if isinstance(k, bool) or not isinstance(k, int) or k < 0:
+            raise ValueError("k must be a non-negative integer")
+        self.spectral_correction = nn.Sequential(
+            *[
+                _ComplexCorrectionResidualBlock(
+                    kernel_size, output_kernel_size, activation, bias, zero_init
+                )
+                for _ in range(k)
+            ]
+        )
+
+    def forward(self, separated_spectrum, length):
+        # separated_spectrum: [B, sources, F, T]
+        B, sources, F, T = separated_spectrum.shape
+        x = torch.stack([separated_spectrum.real, separated_spectrum.imag], dim=2)
+        x = x.reshape(B * sources, 2, F, T)
+        x = self.spectral_correction(x)
+        corrected_spectrum = torch.complex(x[:, 0], x[:, 1]).reshape(B, sources, F, T)
+        return super().forward(corrected_spectrum, length=length), corrected_spectrum
 
 
 class LightVidBlock(nn.Module):
@@ -131,17 +234,19 @@ class FTGSBlock(nn.Module):
         B, C, T_2, F_2 = x.shape
         x = self.freq_unfold(x)
         # x: [B, C * K, T_2 * (F_2 - K + 1)]
-        x = x.transpose(1, 2)  
+        x = x.transpose(1, 2)
         # x: [B, T_2 * (F_2 - K + 1), C * K]
-        x = x.reshape(B * T_2, F_2 - self.freq_kernel_size + 1, C * self.freq_kernel_size) 
+        x = x.reshape(
+            B * T_2, F_2 - self.freq_kernel_size + 1, C * self.freq_kernel_size
+        )
         x = self.freq_rnn(x)
         # x: [B * T_2, (F_2 - K + 1), 2 * hidden].
-        x = x.transpose(1, 2)  
+        x = x.transpose(1, 2)
         x = self.freq_fold(x)
         # x: [B * T_2, C, F_2].
         x = x.reshape(B, T_2, C, F_2).transpose(1, 2)
         # x: [B, C, T_2, F_2]
-        x = x + skip 
+        x = x + skip
         skip = x
         x = x.permute(0, 3, 2, 1).reshape(B * F_2, T_2, C)
         # x: [B * F_2, T_2, C]
@@ -153,14 +258,12 @@ class FTGSBlock(nn.Module):
         x = x + skip
         x = x.permute(0, 3, 2, 1).reshape(B * F_2, T_2, C)
         x, _ = self.attention(
-            x, x, x,
+            x,
+            x,
+            x,
             need_weights=False,
         )
         x = x.reshape(B, F_2, T_2, C)
         x = x.permute(0, 3, 2, 1)
         x = self.upsample(x, upsample_size)
         return x
-
-
-        
-        

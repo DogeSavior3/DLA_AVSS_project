@@ -10,6 +10,8 @@ class SI_SNRiLoss(nn.Module):
 
     def forward(self, reconstructed, targets, inputs, **batch,):
         reconstructed_score = self.si_snr(reconstructed, targets)
+        if inputs.ndim == 2 and targets.ndim == 3:
+            inputs = inputs.unsqueeze(1).expand(-1, targets.shape[1], -1)
         input_score = self.si_snr(inputs, targets)
         self.si_snr.reset()
         return {"loss": -(reconstructed_score - input_score)}

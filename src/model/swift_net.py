@@ -4,7 +4,9 @@ from transformers import PreTrainedConfig, PreTrainedModel
 
 from src.model.fusion.saf import SAFBlock
 from src.model.swift_net_blocks import (
+    AudioDecoderBlock,
     AudioDecoderBlockWithComplexCorrection,
+    AudioDecoderBlockWithComplexCorrectionFancy,
     AudioEncoderBlock,
     FTGSBlock,
     LightVidBlock,
@@ -30,6 +32,7 @@ class SwiftNetConfig(PreTrainedConfig):
         use_video_features=False,
         video_hidden_size=128,
         video_normalization=None,
+        audio_decoder=None,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -47,6 +50,9 @@ class SwiftNetConfig(PreTrainedConfig):
         self.use_video_features = use_video_features
         self.video_hidden_size = video_hidden_size
         self.video_normalization = video_normalization
+        self.audio_decoder = (
+            audio_decoder if audio_decoder is not None else {"type": "simple"}
+        )
 
 
 class SwiftNet(PreTrainedModel):
@@ -61,10 +67,27 @@ class SwiftNet(PreTrainedModel):
             win_length=config.win_length,
             hop_length=config.hop_length,
         )
-        self.audio_decoder = AudioDecoderBlockWithComplexCorrection(
+        decoder_config = dict(config.audio_decoder)
+        decoder_type = decoder_config.pop("type", "simple")
+        decoders = {
+            "none": AudioDecoderBlock,
+            "simple": AudioDecoderBlockWithComplexCorrection,
+            "fancy": AudioDecoderBlockWithComplexCorrectionFancy,
+        }
+        if decoder_type not in decoders:
+            raise ValueError(
+                f"Unknown audio_decoder.type: {decoder_type}; choose from {tuple(decoders)}"
+            )
+        # Each decoder keeps its own parameter set, so switching type needs no cleanup.
+        decoder_params = dict(decoder_config.pop(decoder_type, {}))
+        unknown_keys = decoder_config.keys() - decoders.keys()
+        if unknown_keys:
+            raise ValueError(f"Unknown audio_decoder keys: {sorted(unknown_keys)}")
+        self.audio_decoder = decoders[decoder_type](
             n_fft=config.n_fft,
             win_length=config.win_length,
             hop_length=config.hop_length,
+            **decoder_params,
         )
 
         self.first_ftgs = FTGSBlock(
@@ -104,9 +127,10 @@ class SwiftNet(PreTrainedModel):
         self.post_init()
 
     def _init_weights(self, module):
-        if module is self.audio_decoder.spectral_correction:
+        if getattr(module, "_zero_init_correction", False):
             nn.init.zeros_(module.weight)
-            nn.init.zeros_(module.bias)
+            if module.bias is not None:
+                nn.init.zeros_(module.bias)
         else:
             super()._init_weights(module)
 
@@ -135,11 +159,15 @@ class SwiftNet(PreTrainedModel):
         masks = masks.transpose(2, 3)
         # masks: [B, 2, F, T]
         separated_spectrum = spectrum.unsqueeze(1) * masks
-        reconstructed = self.audio_decoder(separated_spectrum, length=mix.shape[-1])
+        decoded = self.audio_decoder(separated_spectrum, length=mix.shape[-1])
+        if isinstance(decoded, tuple):
+            reconstructed, corrected_spectrum = decoded
+        else:
+            reconstructed, corrected_spectrum = decoded, separated_spectrum
 
         return {
             "reconstructed": reconstructed,
             "input_audio": mix,
-            "separated_spectrum": separated_spectrum,
+            "separated_spectrum": corrected_spectrum,
             "input_spectrum": spectrum,
         }
