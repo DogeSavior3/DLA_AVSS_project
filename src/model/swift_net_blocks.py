@@ -185,6 +185,44 @@ class LightVidBlock(nn.Module):
         return x + skip
 
 
+class FTGSBlockWrapper(nn.Module):
+    """Repeat a sequence of independent FTGS blocks N times, sharing across passes."""
+
+    def __init__(
+        self,
+        in_channels,
+        out_channels,
+        N=1,
+        N_blocks=1,
+        learnable_residual=False,
+        residual_init=1.0,
+        **block_kwargs,
+    ):
+        super().__init__()
+        self.N = N
+        self.N_blocks = N_blocks
+        # One scalar per physical block, shared across all N passes.
+        if learnable_residual:
+            self.residual_weights = nn.Parameter(
+                torch.full((N_blocks,), float(residual_init))
+            )
+        else:
+            self.register_parameter("residual_weights", None)
+        self.blocks = nn.ModuleList(
+            FTGSBlock(in_channels, out_channels, **block_kwargs)
+            for _ in range(N_blocks)
+        )
+
+    def forward(self, x):
+        for _ in range(self.N):
+            for i, block in enumerate(self.blocks):
+                residual = block(x)
+                if self.residual_weights is not None:
+                    residual = self.residual_weights[i].to(residual.dtype) * residual
+                x = x + residual
+        return x
+
+
 class FTGSBlock(nn.Module):
     def __init__(
         self,
