@@ -1,6 +1,16 @@
 _target_: transformers.AutoConfig.for_model
 _args_: [swiftnet]
-N: 3
+# Each pass applies all N_blocks in order, reusing their weights across passes.
+first_ftgs:
+  N: 1
+  N_blocks: 1
+  learnable_residual: true
+  residual_init: 0.5  # Scalar per block; used when enabled.
+shared_ftgs:
+  N: 2
+  N_blocks: 1
+  learnable_residual: true
+  residual_init: 0.5
 in_channels: 64
 out_channels: 64
 freq_kernel_size: 8

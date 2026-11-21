@@ -8,7 +8,7 @@ from src.model.swift_net_blocks import (
     AudioDecoderBlockWithComplexCorrection,
     AudioDecoderBlockWithComplexCorrectionFancy,
     AudioEncoderBlock,
-    FTGSBlock,
+    FTGSBlockWrapper,
     LightVidBlock,
 )
 
@@ -33,10 +33,20 @@ class SwiftNetConfig(PreTrainedConfig):
         video_hidden_size=128,
         video_normalization=None,
         audio_decoder=None,
+        first_ftgs=None,
+        shared_ftgs=None,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self.N = N
+        self.first_ftgs = (
+            dict(first_ftgs) if first_ftgs is not None else {"N": 1, "N_blocks": 1}
+        )
+        self.shared_ftgs = (
+            dict(shared_ftgs)
+            if shared_ftgs is not None
+            else {"N": N - 1, "N_blocks": 1}
+        )
         self.in_channels = in_channels
         self.out_channels = out_channels
         self.freq_kernel_size = freq_kernel_size
@@ -90,21 +100,23 @@ class SwiftNet(PreTrainedModel):
             **decoder_params,
         )
 
-        self.first_ftgs = FTGSBlock(
+        self.first_ftgs = FTGSBlockWrapper(
             config.in_channels,
             config.out_channels,
-            config.freq_kernel_size,
-            config.freq_hidden_size,
-            config.time_hidden_size,
+            freq_kernel_size=config.freq_kernel_size,
+            freq_hidden_size=config.freq_hidden_size,
+            time_hidden_size=config.time_hidden_size,
             normalization=config.normalization,
+            **config.first_ftgs,
         )
-        self.shared_ftgs = FTGSBlock(
+        self.shared_ftgs = FTGSBlockWrapper(
             config.out_channels,
             config.out_channels,
-            config.freq_kernel_size,
-            config.freq_hidden_size,
-            config.time_hidden_size,
+            freq_kernel_size=config.freq_kernel_size,
+            freq_hidden_size=config.freq_hidden_size,
+            time_hidden_size=config.time_hidden_size,
             normalization=config.normalization,
+            **config.shared_ftgs,
         )
         if config.use_video_features:
             self.lightvid = LightVidBlock(
@@ -137,7 +149,7 @@ class SwiftNet(PreTrainedModel):
     def forward(self, mix, video_features=None, **batch):
         B = mix.shape[0]
         x, spectrum = self.audio_encoder(mix)
-        x = x + self.first_ftgs(x)
+        x = self.first_ftgs(x)
         # x: [B, C, T, F]
 
         if self.config.use_video_features:
@@ -149,8 +161,7 @@ class SwiftNet(PreTrainedModel):
             # x: [2B, C, T, F]
             x = self.saf(x, video)
 
-        for _ in range(self.config.N - 1):
-            x = x + self.shared_ftgs(x)
+        x = self.shared_ftgs(x)
 
         mask_parts = self.mask_head(x)
         _, _, T, F = mask_parts.shape
