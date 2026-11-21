@@ -133,7 +133,7 @@ def get_dataloaders(config, accelerator, logger):
             dataset=dataset,
             batch_size=batch_size,
             collate_fn=batch_collate,
-            drop_last=is_train,
+            drop_last=dataloader_config.get("drop_last", is_train),
             shuffle=is_train,
             worker_init_fn=set_worker_seed,
         )

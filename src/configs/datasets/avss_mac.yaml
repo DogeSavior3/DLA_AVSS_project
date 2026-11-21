@@ -1,0 +1,19 @@
+train:
+  _target_: src.datasets.AVSSDataset
+  data_dir: ${data_dir}
+  split: train
+  limit: null
+  shuffle_index: false
+  validate_index: true
+  instance_transforms: ${transforms.instance_transforms}
+  index_dir: ${data_dir}/.index_mac
+
+val:
+  _target_: src.datasets.AVSSDataset
+  data_dir: ${data_dir}
+  split: val
+  limit: null
+  shuffle_index: false
+  validate_index: true
+  instance_transforms: ${transforms.instance_transforms}
+  index_dir: ${data_dir}/.index_mac

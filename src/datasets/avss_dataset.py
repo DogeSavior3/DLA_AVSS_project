@@ -12,7 +12,20 @@ from src.utils.io_video import load_video
 
 class AVSSDataset(BaseDataset):
 
-    def __init__(self, data_dir=None, split="train", index=None, limit=None, shuffle_index=False, instance_transforms=None, index_dir=None, validate_index=True, use_video_features=False, embeddings_dir=None):
+    def __init__(
+        self,
+        data_dir=None,
+        split="train",
+        index=None,
+        limit=None,
+        shuffle_index=False,
+        instance_transforms=None,
+        index_dir=None,
+        validate_index=True,
+        use_video_features=False,
+        embeddings_dir=None,
+        video_extractor_device="cpu",
+    ):
         self.data_dir = data_dir
         self.split = split
         self.validate_index = validate_index
@@ -27,7 +40,12 @@ class AVSSDataset(BaseDataset):
                 index = self._create_index()
                 index_path.parent.mkdir(parents=True, exist_ok=True)
                 write_json(index, str(index_path))
-        super().__init__(index=index, limit=limit, shuffle_index=shuffle_index, instance_transforms=instance_transforms)
+        super().__init__(
+            index=index,
+            limit=limit,
+            shuffle_index=shuffle_index,
+            instance_transforms=instance_transforms,
+        )
 
         self.use_video_features = use_video_features
         if self.use_video_features:
@@ -36,29 +54,32 @@ class AVSSDataset(BaseDataset):
                 if embeddings_dir is not None
                 else Path(data_dir) / "embeddings"
             )
-            self._prepare_embeddings()
+            self._prepare_embeddings(video_extractor_device)
 
-    def _prepare_embeddings(self):
+    def _prepare_embeddings(self, device):
+        missing = {}
         for record in self._index:
             for source in ("s1", "s2"):
                 mouth_path = Path(record[f"video_{source}_path"])
-                record[f"embedding_{source}_path"] = str(
-                    self.embeddings_dir / mouth_path.name
-                )
+                embedding_path = self.embeddings_dir / mouth_path.name
+                record[f"embedding_{source}_path"] = str(embedding_path)
+                if not embedding_path.is_file():
+                    missing[embedding_path] = mouth_path
 
-        if self.embeddings_dir.is_dir():
+        if not missing:
             return
 
         from src.video_encoder.video_encoder import VideoFeatureExtractor
 
-        self.embeddings_dir.mkdir(parents=True)
-        extractor = VideoFeatureExtractor()
-        mouth_paths = sorted((Path(self.data_dir) / "mouths").glob("*.npz"))
+        self.embeddings_dir.mkdir(parents=True, exist_ok=True)
+        extractor = VideoFeatureExtractor(device=device)
 
-        for mouth_path in tqdm(mouth_paths, desc="Extracting visual features"):
+        for embedding_path, mouth_path in tqdm(
+            missing.items(), desc="Extracting visual features"
+        ):
             features = extractor(load_video(mouth_path))
             np.savez(
-                self.embeddings_dir / mouth_path.name,
+                embedding_path,
                 data=features.numpy(),
             )
 
@@ -98,13 +119,23 @@ class AVSSDataset(BaseDataset):
         if self.split in ("train", "val"):
             required_keys += ["s1_path", "s2_path"]
 
-        for i, record in enumerate(tqdm(index, desc=f"Validating AVSS {self.split} index", unit="record")):
+        for i, record in enumerate(
+            tqdm(index, desc=f"Validating AVSS {self.split} index", unit="record")
+        ):
             for key in required_keys:
                 assert key in record, f"{i}: missing {key}"
 
-            for key in ("mix_path", "s1_path", "s2_path", "video_s1_path", "video_s2_path"):
+            for key in (
+                "mix_path",
+                "s1_path",
+                "s2_path",
+                "video_s1_path",
+                "video_s2_path",
+            ):
                 path = record.get(key)
-                assert path is None or Path(path).is_file(), f"{i}: {key} not found: {path}"
+                assert (
+                    path is None or Path(path).is_file()
+                ), f"{i}: {key} not found: {path}"
 
     def __getitem__(self, ind):
         record = self._index[ind]
@@ -122,10 +153,12 @@ class AVSSDataset(BaseDataset):
                 sample[key], _ = load_audio(path)
 
         if self.use_video_features:
-            sample["video_features"] = torch.stack([
-                load_video(record[f"embedding_{source}_path"])
-                for source in ("s1", "s2")
-            ])
+            sample["video_features"] = torch.stack(
+                [
+                    load_video(record[f"embedding_{source}_path"])
+                    for source in ("s1", "s2")
+                ]
+            )
 
         return self.preprocess_data(sample)
 
