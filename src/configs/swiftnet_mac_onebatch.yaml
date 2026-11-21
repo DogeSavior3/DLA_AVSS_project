@@ -10,7 +10,11 @@ model:
   use_video_features: true
 
 loss_function:
-  _target_: src.loss.SI_SNRiLoss
+  primary:
+    _target_: src.loss.SI_SNRiLoss
+  weights:
+    primary: 1.0
+    ms_stft: 1.0
 
 datasets:
   train:
