@@ -1,0 +1,217 @@
+import argparse
+import os
+import subprocess
+import sys
+from base64 import b64encode
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+
+from src.utils.io_utils import ROOT_PATH
+
+DEMO_DIR = ROOT_PATH / "data/demo"
+FPS = 25
+
+
+def prepare_demo(data_dir=DEMO_DIR):
+    data_dir = Path(data_dir).resolve()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "src.utils.demo_video",
+            "--output-dir",
+            str(data_dir / "mouths"),
+            str(data_dir / "videos/speaker1.mp4"),
+            str(data_dir / "videos/speaker2.mp4"),
+        ],
+        cwd=ROOT_PATH,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if result.returncode:
+        print(result.stderr, end="", file=sys.stderr)
+        result.check_returncode()
+
+
+def show_demo(data_dir=DEMO_DIR, *, processed=False):
+    from IPython.display import Audio, HTML, display
+
+    from src.utils.io_video import load_video
+
+    data_dir = Path(data_dir)
+    mix = data_dir / "audio/train/mix/speaker1_speaker2.wav"
+    panels = []
+    with TemporaryDirectory() as tmp:
+        for number in (1, 2):
+            name = f"speaker{number}"
+            path = data_dir / "videos" / f"{name}.mp4"
+            if processed:
+                frames = load_video(str(data_dir / "mouths" / f"{name}.npz")).numpy()
+                path = Path(tmp) / f"{name}.mp4"
+                subprocess.run(
+                    [
+                        "ffmpeg",
+                        "-nostdin",
+                        "-v",
+                        "error",
+                        "-f",
+                        "rawvideo",
+                        "-pixel_format",
+                        "gray",
+                        "-video_size",
+                        f"{frames.shape[2]}x{frames.shape[1]}",
+                        "-framerate",
+                        str(FPS),
+                        "-i",
+                        "pipe:0",
+                        "-vf",
+                        "scale=288:288",
+                        "-an",
+                        "-c:v",
+                        "libx264",
+                        "-pix_fmt",
+                        "yuv420p",
+                        "-movflags",
+                        "+faststart",
+                        str(path),
+                    ],
+                    input=frames.tobytes(),
+                    check=True,
+                )
+            encoded = b64encode(path.read_bytes()).decode("ascii")
+            panels.append(
+                f'<div style="flex:1 1 220px;max-width:480px">'
+                f"<strong>Clip {number}</strong>"
+                '<video controls playsinline style="display:block;width:100%" '
+                f'src="data:video/mp4;base64,{encoded}"></video></div>'
+            )
+
+    display(
+        HTML(
+            '<div style="display:flex;flex-wrap:wrap;gap:16px">'
+            + "".join(panels)
+            + "</div>"
+        )
+    )
+    display(Audio(filename=str(mix), normalize=False))
+
+
+def setup_upstream(auto_avsr):
+    lipreading = ROOT_PATH / "third_party/lipreading/preprocessing"
+    if not (lipreading / "dataloader.py").is_file():
+        subprocess.run(
+            ["git", "submodule", "update", "--init", "third_party/lipreading"],
+            cwd=ROOT_PATH,
+            check=True,
+        )
+
+    retinaface = auto_avsr.parent / "face_detection"
+    fan = auto_avsr.parent / "face_alignment"
+    repositories = {
+        auto_avsr: "https://github.com/mpc001/auto_avsr.git",
+        retinaface: "https://github.com/hhj1897/face_detection.git",
+        fan: "https://github.com/hhj1897/face_alignment.git",
+    }
+    auto_avsr.parent.mkdir(parents=True, exist_ok=True)
+    for checkout, url in repositories.items():
+        if not checkout.exists():
+            subprocess.run(
+                ["git", "clone", "--depth", "1", url, str(checkout)],
+                env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"},
+                check=True,
+            )
+
+    weights = retinaface / "ibug/face_detection/retina_face/weights/Resnet50_Final.pth"
+    if not weights.is_file() or weights.stat().st_size < 1024:
+        subprocess.run(
+            ["git", "lfs", "pull", "--include=*Resnet50_Final.pth", "--exclude="],
+            cwd=retinaface,
+            check=True,
+        )
+
+    sys.path[:0] = [str(path) for path in (lipreading, auto_avsr, retinaface, fan)]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("videos", type=Path, nargs="+")
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument(
+        "--auto-avsr-root", type=Path, default=ROOT_PATH / "data/demo_tools/auto_avsr"
+    )
+    parser.add_argument("--device", help="PyTorch device for landmark detection")
+    args = parser.parse_args()
+
+    for video in args.videos:
+        if not video.is_file():
+            parser.error(f"Video not found: {video}")
+    if len({video.stem for video in args.videos}) != len(args.videos):
+        parser.error("Input videos must have distinct names for the output NPZ files.")
+
+    import cv2
+    import numpy as np
+    import torch
+
+    setup_upstream(args.auto_avsr_root.resolve())
+    from dataloader import AVSRDataLoader
+    from preparation.detectors.retinaface.detector import LandmarksDetector
+    from utils import load_video as iter_video_frames
+
+    device = args.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
+    detect_landmarks = LandmarksDetector(device=device)
+    crop_mouth = AVSRDataLoader(convert_gray=True)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    for video in args.videos:
+        with TemporaryDirectory() as tmp:
+            normalized = Path(tmp) / "video_25fps.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(video.resolve()),
+                    "-map",
+                    "0:v:0",
+                    "-vf",
+                    f"fps={FPS}",
+                    "-an",
+                    "-c:v",
+                    "libx264",
+                    "-pix_fmt",
+                    "yuv420p",
+                    str(normalized),
+                ],
+                check=True,
+            )
+            rgb_frames = (
+                cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                for frame in iter_video_frames(str(normalized))
+            )
+            landmarks = detect_landmarks(rgb_frames)
+            if not any(points is not None for points in landmarks):
+                raise ValueError(f"{video.name}: no face detected in any frame.")
+
+            frames = crop_mouth.load_video(str(normalized), landmarks)
+            if frames is None:
+                raise ValueError(
+                    f"{video.name}: the clip is too short for lipreading preprocessing."
+                )
+
+        target = args.output_dir / f"{video.stem}.npz"
+        with NamedTemporaryFile(
+            dir=args.output_dir, suffix=".npz", delete=False
+        ) as tmp:
+            temp_output = Path(tmp.name)
+        try:
+            np.savez_compressed(temp_output, data=frames)
+            temp_output.replace(target)
+        finally:
+            temp_output.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()
