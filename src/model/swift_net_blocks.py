@@ -93,6 +93,32 @@ class AudioDecoderBlockWithComplexCorrection(AudioDecoderBlock):
         return super().forward(corrected_spectrum, length=length), corrected_spectrum
 
 
+class AudioDecoderBlockLegacy(AudioDecoderBlock):
+    def __init__(self, n_fft=1024, win_length=1024, hop_length=256):
+        super().__init__(n_fft=n_fft, win_length=win_length, hop_length=hop_length)
+        self.conv_in = nn.Conv2d(2, 32, 3, padding=1)
+        self.prelu_in = nn.PReLU(32)
+        self.conv_hidden = nn.Conv2d(32, 32, 3, padding=1)
+        self.prelu_hidden = nn.PReLU(32)
+        self.conv_out = nn.Conv2d(32, 2, 3, padding=1)
+        self.conv_out._zero_init_correction = True
+        nn.init.zeros_(self.conv_out.weight)
+        nn.init.zeros_(self.conv_out.bias)
+
+    def forward(self, separated_spectrum, length):
+        batch, sources, frequencies, frames = separated_spectrum.shape
+        spectral = torch.stack([separated_spectrum.real, separated_spectrum.imag], dim=2)
+        spectral = spectral.reshape(batch * sources, 2, frequencies, frames)
+
+        hidden = self.prelu_in(self.conv_in(spectral))
+        hidden = self.prelu_hidden(self.conv_hidden(hidden))
+        delta = self.conv_out(hidden).to(spectral.dtype)
+        delta = torch.complex(delta[:, 0], delta[:, 1]).reshape_as(separated_spectrum)
+        corrected_spectrum = separated_spectrum.contiguous() + delta
+
+        return super().forward(corrected_spectrum, length=length), corrected_spectrum
+
+
 class _ComplexCorrectionResidualBlock(nn.Module):
     def __init__(
         self,
