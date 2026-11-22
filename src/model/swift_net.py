@@ -7,6 +7,7 @@ from src.model.swift_net_blocks import (
     AudioDecoderBlock,
     AudioDecoderBlockWithComplexCorrection,
     AudioDecoderBlockWithComplexCorrectionFancy,
+    AudioDecoderBlockLegacy,
     AudioEncoderBlock,
     FTGSBlockWrapper,
     LightVidBlock,
@@ -83,6 +84,7 @@ class SwiftNet(PreTrainedModel):
             "none": AudioDecoderBlock,
             "simple": AudioDecoderBlockWithComplexCorrection,
             "fancy": AudioDecoderBlockWithComplexCorrectionFancy,
+            "legacy_3conv": AudioDecoderBlockLegacy,
         }
         if decoder_type not in decoders:
             raise ValueError(

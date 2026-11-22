@@ -1,0 +1,8 @@
+data_dir: data/demo
+output_dir: ${data_dir}/separated
+
+inferencer:
+  from_pretrained: ???
+  subfolder: null
+  device: auto
+  video_checkpoint: data/pretrained/resnet18_mstcn_video.pth

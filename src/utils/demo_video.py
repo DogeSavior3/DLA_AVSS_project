@@ -97,6 +97,45 @@ def show_demo(data_dir=DEMO_DIR, *, processed=False):
     display(Audio(filename=str(mix), normalize=False))
 
 
+def show_separated(data_dir=DEMO_DIR, *, output_dir=None):
+    from IPython.display import Markdown, Video, display
+
+    data_dir = Path(data_dir)
+    output_dir = data_dir / "separated" if output_dir is None else Path(output_dir)
+    with TemporaryDirectory() as tmp:
+        for i in (1, 2):
+            video = data_dir / "videos" / f"speaker{i}.mp4"
+            audio = output_dir / f"output{i}.wav"
+            preview = Path(tmp) / f"output{i}.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(video),
+                    "-i",
+                    str(audio),
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "1:a:0",
+                    "-c:v",
+                    "copy",
+                    "-c:a",
+                    "aac",
+                    "-shortest",
+                    str(preview),
+                ],
+                check=True,
+            )
+            display(
+                Markdown(f"**Separated output {i}**"),
+                Video(str(preview), embed=True, width=480),
+            )
+
+
 def setup_upstream(auto_avsr):
     lipreading = ROOT_PATH / "third_party/lipreading/preprocessing"
     if not (lipreading / "dataloader.py").is_file():
