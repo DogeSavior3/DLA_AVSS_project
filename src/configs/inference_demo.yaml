@@ -2,7 +2,7 @@ data_dir: data/demo
 output_dir: ${data_dir}/separated
 
 inferencer:
-  from_pretrained: ???
-  subfolder: null
+  from_pretrained: DogeSavior/swiftnet-avss
+  subfolder: runs/swiftnet_linux_baseline_20261121_210242/checkpoint-best/model_weights
   device: auto
   video_checkpoint: data/pretrained/resnet18_mstcn_video.pth
