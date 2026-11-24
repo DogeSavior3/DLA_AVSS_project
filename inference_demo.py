@@ -61,7 +61,7 @@ def run_demo(config):
     output_dir = Path(config.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     outputs = tuple(output_dir / f"output{i}.wav" for i in (1, 2))
-    for path, waveform in zip(outputs, waveforms, strict=True):
+    for path, waveform in zip(outputs, waveforms[::-1], strict=True):
         sf.write(path, waveform, sample_rate, subtype="FLOAT")
     return outputs
 
