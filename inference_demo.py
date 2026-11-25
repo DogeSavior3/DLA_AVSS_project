@@ -13,6 +13,30 @@ from src.utils.io_utils import ROOT_PATH
 from src.utils.io_video import load_video
 
 
+def load_demo_model(checkpoint, subfolder=""):
+    register_models()
+    model, info = AutoModel.from_pretrained(
+        checkpoint,
+        subfolder=subfolder,
+        output_loading_info=True,
+    )
+    for key in ("missing_keys", "unexpected_keys", "mismatched_keys"):
+        if info.get(key):
+            raise ValueError(f"Checkpoint is incompatible: {key}: {info[key]}")
+    if not model.config.use_video_features or model.config.n_sources != 2:
+        raise ValueError("The demo requires an audiovisual checkpoint for two sources.")
+    return model.eval()
+
+
+def load_video_extractor(checkpoint, device):
+    lipreading = str(ROOT_PATH / "third_party/lipreading")
+    if lipreading not in sys.path:
+        sys.path.insert(0, lipreading)
+    from src.video_encoder.video_encoder import VideoFeatureExtractor
+
+    return VideoFeatureExtractor(checkpoint, device=device)
+
+
 def run_demo(config):
     data_dir = Path(config.data_dir).resolve()
     mix, sample_rate = load_audio(
@@ -27,25 +51,10 @@ def run_demo(config):
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    register_models()
-    model, info = AutoModel.from_pretrained(
-        settings.from_pretrained,
-        subfolder=settings.subfolder or "",
-        output_loading_info=True,
+    model = load_demo_model(settings.from_pretrained, settings.subfolder or "").to(
+        device
     )
-    for key in ("missing_keys", "unexpected_keys", "mismatched_keys"):
-        if info.get(key):
-            raise ValueError(f"Checkpoint is incompatible: {key}: {info[key]}")
-    if not model.config.use_video_features or model.config.n_sources != 2:
-        raise ValueError("The demo requires an audiovisual checkpoint for two sources.")
-    model.to(device).eval()
-
-    lipreading = str(ROOT_PATH / "third_party/lipreading")
-    if lipreading not in sys.path:
-        sys.path.insert(0, lipreading)
-    from src.video_encoder.video_encoder import VideoFeatureExtractor
-
-    extractor = VideoFeatureExtractor(settings.video_checkpoint, device=device)
+    extractor = load_video_extractor(settings.video_checkpoint, device)
     with torch.inference_mode():
         features = torch.stack([extractor(load_video(str(p))) for p in mouths])
         waveforms = (
