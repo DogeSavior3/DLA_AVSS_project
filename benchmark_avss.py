@@ -190,6 +190,28 @@ def cpu_name():
     return platform.processor() or platform.machine()
 
 
+def format_report(report, depth=0):
+    units = {
+        "estimated_flops": (10**9, "GFLOPs"),
+        "checkpoint_bytes": (MIB, "MiB"),
+        "parameters": (10**6, "M params"),
+    }
+    indent = "\t" * depth
+    lines = []
+    for field, value in report.items():
+        key = json.dumps(field, ensure_ascii=False)
+        if isinstance(value, dict):
+            displayed = format_report(value, depth + 1)
+        else:
+            displayed = json.dumps(value, ensure_ascii=False)
+            if field in units and type(value) in (int, float):
+                scale, unit = units[field]
+                displayed += f" ({value / scale:.3f} {unit})"
+        lines.append(f"{indent}\t{key}: {displayed}")
+    separator = ",\n\n" if depth == 0 else ",\n"
+    return "{\n" + separator.join(lines) + f"\n{indent}}}"
+
+
 @torch.inference_mode()
 def run_benchmark(args):
     uses_cuda = args.device in ("cuda", "both")
@@ -319,6 +341,11 @@ def main():
     parser.add_argument(
         "--output", type=Path, help="Write the JSON report to this path."
     )
+    parser.add_argument(
+        "--pretty",
+        action="store_true",
+        help="Print an indented report with converted units.",
+    )
     args = parser.parse_args()
     if (
         args.warmup < 1
@@ -327,12 +354,17 @@ def main():
     ):
         parser.error("--warmup, --steps and --cpu-threads must be positive.")
 
-    report = json.dumps(run_benchmark(args), indent=2) + "\n"
-    if args.output is None:
-        print(report, end="")
-    else:
+    report = run_benchmark(args)
+    raw_json = json.dumps(report, indent=2) + "\n"
+    if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(report, encoding="utf-8")
+        args.output.write_text(raw_json, encoding="utf-8")
+
+    if args.pretty or sys.stdout.isatty():
+        print(format_report(report))
+    elif args.output is None:
+        print(raw_json, end="")
+    if args.output is not None:
         print(f"Saved {args.output}")
 
 

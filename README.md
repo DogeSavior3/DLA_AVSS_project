@@ -117,6 +117,23 @@ The architecture, parameter count, and evaluation results of our Swift-Net model
 
 You can try the model in Google Colab on our example or on your own data using [avss_demo.ipynb](avss_demo.ipynb).
 
+### Kaggle inference benchmark
+
+In Kaggle, open [avss_benchmark.ipynb](avss_benchmark.ipynb), attach `mikhailkorol/avss-dataset`, enable Internet and GPU, and grant access to `GIT_TOKEN` and `HUGGINGFACE_TOKEN`. Set `REPO_BRANCH` to a published branch with the benchmark and adjust `DATA_DIR` if needed. The notebook installs dependencies, clones the repo with the lipreading submodule, loads the default weights from [`inference_demo.yaml`](src/configs/inference_demo.yaml), and saves `/kaggle/working/avss_benchmark.json`.
+
+For a local run, install `psutil` in the inference environment and run from the repo root. Set `HF_TOKEN` for private weights, use `--checkpoint /path/to/model_weights` for local weights, or select `--device cpu` without CUDA.
+
+```bash
+python benchmark_avss.py --data-dir data/dla_dataset/dla_dataset \
+  --device both --output avss_benchmark.json
+```
+
+CPU and GPU use the same single test mix and its two mouth crops (`--mix` selects the WAV). Timings use warmed-up FP32 with file I/O and checkpoint loading outside the timer. The full pipeline includes video encoding, reconstruction and host–device transfers. SwiftNet alone starts with audio and video embeddings on the target device.
+
+The report gives mean, median and p95 latency, throughput, real-time factor, peak CPU RSS and CUDA allocator peaks, parameter counts, and weight-file sizes. Sampled RSS includes Python and both loaded models. A separate CPU pass with `FlopCounterMode` counts convolutions and matrix products, including LSTM and attention, at two FLOPs per MAC. The estimate excludes FFTs, normalization and elementwise ops.
+
+The notebook and terminal show GFLOPs, MiB and millions of parameters after the raw values. Use `--pretty` with captured stdout. The JSON file stores numeric values.
+
 ## Credits
 
 - This repository is based on the [PyTorch Project Template](https://github.com/Blinorot/pytorch_project_template).
