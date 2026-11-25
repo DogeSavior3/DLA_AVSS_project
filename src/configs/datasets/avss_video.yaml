@@ -1,19 +1,20 @@
 train:
   _target_: src.datasets.AVSSDataset
+  use_video_features: true
+  embeddings_dir: ${data_dir}/embeddings_train
   data_dir: ${data_dir}
   split: train
   limit: null
-  shuffle_index: false
-  validate_index: true
   instance_transforms: ${transforms.instance_transforms}
-  index_dir: ${data_dir}/.index_mac
-
+  index_dir: ${data_dir}/index
+  video_extractor_device: cuda
 val:
   _target_: src.datasets.AVSSDataset
+  use_video_features: true
+  embeddings_dir: ${data_dir}/embeddings_val
   data_dir: ${data_dir}
   split: val
   limit: null
-  shuffle_index: false
-  validate_index: true
   instance_transforms: ${transforms.instance_transforms}
-  index_dir: ${data_dir}/.index_mac
+  index_dir: ${data_dir}/index
+  video_extractor_device: cuda

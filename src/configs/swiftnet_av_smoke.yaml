@@ -1,0 +1,29 @@
+defaults:
+  - swiftnet_av_final
+  - _self_
+
+datasets:
+  train:
+    embeddings_dir: ${data_dir}/embeddings
+    limit: 512
+    video_extractor_device: cpu
+  val:
+    embeddings_dir: ${data_dir}/embeddings
+    limit: 128
+    video_extractor_device: cpu
+
+dataloader:
+  train:
+    batch_size: 4
+    num_workers: 2
+  inference:
+    batch_size: 4
+    num_workers: 2
+
+trainer:
+  device: mps
+  epoch_len: 1
+  log_step: 32
+
+writer:
+  run_name: swiftnet_av_smoke_${now:%Y%m%d_%H%M%S}

@@ -1,6 +1,7 @@
 defaults:
   - swiftnet_baseline
-  - override datasets: avss_vm
+  - override model: swiftnet
+  - override datasets: avss_audio
   - override writer: cometml
   - override lr_scheduler: warmup_cosine
   - _self_
@@ -11,8 +12,10 @@ optimizer:
   lr: 1e-3
 
 trainer:
-  override: True
+  n_epochs: 100
+  epoch_len: 500
+  override: true
 
 writer:
-  run_name: swiftnet_vm_baseline
+  run_name: swiftnet_audio
   mode: online

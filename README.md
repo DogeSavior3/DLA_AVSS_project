@@ -90,6 +90,18 @@ accelerate launch --config_file src/configs/accelerate/multigpu.yaml --num_proce
 
 Training configs are in [`src/configs`](src/configs). Add Hydra overrides after the config name, for example `trainer.n_epochs=10`. Set the dataset paths in your chosen training config to match your dataset layout.
 
+Run the audio-only Swift-Net baseline with `python train.py --config-name swiftnet_audio data_dir=/path/to/dataset`.
+
+For the final audio-visual run, use:
+
+```bash
+accelerate launch --config_file src/configs/accelerate/single.yaml \
+  train.py --config-name swiftnet_av_final \
+  data_dir=/path/to/dataset trainer.hf_repo_id=org/model
+```
+
+Use `swiftnet_av_smoke` with the same overrides for the reduced MPS run. Set `COMET_API_KEY` and authenticate with Hugging Face before running the AV profiles, or pass `trainer.hf_push_to_hub=false trainer.hf_repo_id=null` to skip Hugging Face uploads.
+
 ### Inference
 
 The repository includes a generic dataset inference entry point. For Swift-Net evaluation, supply a Hydra config with a compatible dataset, collate function, and metrics, using [`inference.yaml`](src/configs/inference.yaml) as a starting point.

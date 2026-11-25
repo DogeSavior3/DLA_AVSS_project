@@ -1,5 +1,5 @@
 defaults:
-  - swiftnet_vm_baseline
+  - swiftnet_audio
   - override lr_scheduler: constant
   - _self_
 
