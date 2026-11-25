@@ -74,8 +74,6 @@ source .venv/bin/activate
 
 If your training config reads environment variables, you may export them in your shell or copy [`.env.example`](.env.example) to `.env` and fill in the values your config uses. To load `.env` with uv, start the training command with `uv run --env-file .env accelerate launch`. With an activated virtual environment, run `set -a; source .env; set +a` in Bash or Zsh before launching training.
 
-For example, the Linux training config reads the dataset root from `DATA_DIR` and uses Comet ML for logging and the Hugging Face Hub for checkpoints. Its dataset root should contain audio under `audio/train` and `audio/val` and mouth crops under `mouths`. See [the training config](src/configs/swiftnet_linux_server_baseline.yaml) for the index and embedding paths.
-
 To train on one CUDA GPU:
 
 ```bash
@@ -90,7 +88,7 @@ accelerate launch --config_file src/configs/accelerate/multigpu.yaml --num_proce
   train.py --config-name YOUR_TRAIN_CONFIG
 ```
 
-Training configs are in [`src/configs`](src/configs). Add Hydra overrides after the config name, for example `trainer.n_epochs=10`.
+Training configs are in [`src/configs`](src/configs). Add Hydra overrides after the config name, for example `trainer.n_epochs=10`. Set the dataset paths in your chosen training config to match your dataset layout.
 
 ### Inference
 
@@ -103,7 +101,7 @@ accelerate launch --config_file src/configs/accelerate/single.yaml \
 ```
 
 Set `inferencer.from_pretrained` to a Hugging Face model ID or a local `model_weights` directory.
-The architecture, parameter count, and evaluation results of our Swift-Net model will be documented in [report.pdf](report.pdf).
+The architecture, parameter count, and evaluation results of our Swift-Net model are described in [report.pdf](report.pdf).
 
 You can try the model in Google Colab on our example or on your own data using [avss_demo.ipynb](avss_demo.ipynb).
 
