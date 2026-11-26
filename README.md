@@ -146,18 +146,7 @@ Set `PRETTY = True` in the notebook for summary tables, or pass `--pretty` to th
 
 - This repository is based on the [PyTorch Project Template](https://github.com/Blinorot/pytorch_project_template).
 - The visual feature extractor uses [Lipreading using Temporal Convolutional Networks](https://github.com/mpc001/Lipreading_using_Temporal_Convolutional_Networks), included as a Git submodule.
-- The separation model is based on Swift-Net by Sang et al. [Paper](https://doi.org/10.3233/FAIA250845) · [Official implementation](https://github.com/JusperLee/Swift-Net)
-
-```bibtex
-@inproceedings{sang2025fast,
-  title     = {A Fast and Lightweight Model for Causal Audio-Visual Speech Separation},
-  author    = {Sang, Wendi and Li, Kai and Yang, Runxuan and Huang, Jianqiang and Hu, Xiaolin},
-  booktitle = {ECAI 2025},
-  pages     = {509--516},
-  year      = {2025},
-  doi       = {10.3233/FAIA250845}
-}
-```
+- The separation model is based on Swift-Net by Sang et al. [Paper](https://arxiv.org/abs/2506.06689) · [Official implementation](https://github.com/JusperLee/Swift-Net)
 
 ## License
 
