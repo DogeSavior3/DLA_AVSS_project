@@ -128,9 +128,17 @@ python benchmark_avss.py --data-dir data/dla_dataset/dla_dataset \
   --device both --output avss_benchmark.json
 ```
 
-CPU and GPU use the same single test mix and its two mouth crops (`--mix` selects the WAV). Timings use warmed-up FP32 with file I/O and checkpoint loading outside the timer. The full pipeline includes video encoding, reconstruction and host–device transfers. SwiftNet alone starts with audio and video embeddings on the target device.
+CPU and GPU use the same single test mix and its two mouth crops (`--mix` selects the WAV). Timings use warmed-up FP32 with file I/O and checkpoint loading outside the timer.
 
-The report gives mean, median and p95 latency, throughput, real-time factor, peak CPU RSS and CUDA allocator peaks, parameter counts, and weight-file sizes. Sampled RSS includes Python and both loaded models. A separate CPU pass with `FlopCounterMode` counts convolutions and matrix products, including LSTM and attention, at two FLOPs per MAC. The estimate excludes FFTs, normalization and elementwise ops.
+| Measurement | Method |
+| --- | --- |
+| Full pipeline (`full_pipeline`) | Starts with the mix and mouth crops in CPU memory. Includes video encoding, separation, reconstruction and device transfers. Returns audio to CPU memory. |
+| SwiftNet (`separator`) | Starts with the mix and precomputed video embeddings on the target device. The reconstructed audio stays there. |
+| CPU memory | Samples peak process RSS during one step, including Python and both loaded models. |
+| GPU memory | Records peak memory allocated and reserved by PyTorch's CUDA allocator during one step. |
+| MACs and FLOPs | A separate CPU pass with `FlopCounterMode` counts convolutions and matrix products, including LSTM and attention, at two FLOPs per MAC. The estimate excludes FFTs, normalization and elementwise operations. |
+
+Both inference timings report mean, median and p95 latency, throughput, and real-time factor. The report also lists parameter counts and weight-file sizes.
 
 The notebook and terminal show GFLOPs, MiB and millions of parameters after the raw values. Use `--pretty` with captured stdout. The JSON file stores numeric values.
 

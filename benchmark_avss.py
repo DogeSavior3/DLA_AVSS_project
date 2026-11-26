@@ -309,12 +309,32 @@ def run_benchmark(args):
             "dtype": "float32",
         },
         "method": {
-            "full_pipeline": "Host waveform and mouth crops to host reconstructed audio",
-            "separator": "Waveform and precomputed video embeddings on the target device",
-            "cpu_memory": "Sampled RSS of the process with both models loaded",
-            "cuda_memory": "PyTorch allocator peaks",
-            "macs": "Dense conv, linear, LSTM and attention matrix products",
-            "estimated_flops": "PyTorch FlopCounterMode on CPU, two operations per MAC",
+            "full_pipeline": (
+                "Starts with the audio mix and mouth crops in CPU memory. Includes video "
+                "encoding, audio separation, and any device transfers. Ends with the "
+                "reconstructed audio in CPU memory."
+            ),
+            "separator": (
+                "Runs SwiftNet with the audio mix and precomputed video embeddings "
+                "already on the target device. The reconstructed audio stays on that device."
+            ),
+            "cpu_memory": (
+                "Samples resident RAM during one inference step. The total includes "
+                "the Python process and both loaded models."
+            ),
+            "cuda_memory": (
+                "Peak GPU memory allocated to tensors and peak GPU memory reserved "
+                "by the PyTorch allocator during one inference step."
+            ),
+            "macs": (
+                "Estimated multiply–accumulate operations in convolutions and matrix "
+                "products, including those in linear layers, LSTMs, and attention."
+            ),
+            "estimated_flops": (
+                "PyTorch FlopCounterMode estimates two floating-point operations per MAC "
+                "in a separate CPU pass. FFTs, normalization, and elementwise operations "
+                "fall outside the estimate."
+            ),
         },
         "compute_and_size": costs,
         "measurements": timings,
