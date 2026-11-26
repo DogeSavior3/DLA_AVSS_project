@@ -117,6 +117,16 @@ The architecture, parameter count, and evaluation results of our Swift-Net model
 
 You can try the model in Google Colab on our example or on your own data using [avss_demo.ipynb](avss_demo.ipynb).
 
+### Evaluate separated audio
+
+After inference, point `--data_dir` to the folder containing `mix/`, `s1/`, and `s2/`, and `--separated_dir` to the folder containing the predicted WAV files.
+
+```bash
+python calc_metrics.py --data_dir demo/audio --separated_dir demo/separated
+```
+
+The script matches the two outputs by SI-SNR and saves all six metrics per mixture and their dataset means to `metrics.csv` in the repository root.
+
 ### Kaggle inference benchmark
 
 In Kaggle, open [avss_benchmark.ipynb](avss_benchmark.ipynb), attach `mikhailkorol/avss-dataset`, enable Internet and GPU, and grant access to `GIT_TOKEN` and `HUGGINGFACE_TOKEN`. Set `REPO_BRANCH` to a published branch with the benchmark and adjust `DATA_DIR` if needed. The notebook installs dependencies, clones the repo with the lipreading submodule, loads the default weights from [`inference_demo.yaml`](src/configs/inference_demo.yaml), and saves `/kaggle/working/avss_benchmark.json`.
