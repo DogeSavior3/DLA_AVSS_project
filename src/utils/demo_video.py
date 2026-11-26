@@ -46,7 +46,7 @@ def show_demo(data_dir=DEMO_DIR, *, processed=False):
     from src.utils.io_video import load_video
 
     data_dir = Path(data_dir)
-    mix = data_dir / "audio/train/mix/speaker1_speaker2.wav"
+    mix = data_dir / "audio/mix/speaker1_speaker2.wav"
     panels = []
     with TemporaryDirectory() as tmp:
         for number in (1, 2):
@@ -109,9 +109,9 @@ def show_separated(data_dir=DEMO_DIR, *, output_dir=None):
     data_dir = Path(data_dir)
     output_dir = data_dir / "separated" if output_dir is None else Path(output_dir)
     with TemporaryDirectory() as tmp:
-        for i in (1, 2):
+        for i, source in enumerate((2, 1), start=1):
             video = data_dir / "videos" / f"speaker{i}.mp4"
-            audio = output_dir / f"output{i}.wav"
+            audio = output_dir / f"speaker1_speaker2_source_{source}.wav"
             preview = Path(tmp) / f"output{i}.mp4"
             subprocess.run(
                 [

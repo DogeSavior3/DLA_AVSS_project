@@ -94,19 +94,18 @@ class Inferencer(BaseTrainer):
             part_logs[part] = logs
         return part_logs
 
-    def process_batch(self, batch, part):
+    def process_batch(self, batch, output_dir):
         """
         Run batch through the model and
         save predictions to disk.
 
         Save directory is defined by save_path in the inference
-        config and current partition.
+        config and dataset split.
 
         Args:
             batch (dict): dict-based batch containing the data from
                 the dataloader.
-            part (str): name of the partition. Used to define proper saving
-                directory.
+            output_dir (Path | None): directory for output WAV files.
         Returns:
             batch (dict): waveforms and references for metrics, if enabled.
         """
@@ -120,8 +119,7 @@ class Inferencer(BaseTrainer):
 
         # Some saving logic. This is an example
         # Use if you need to save predictions on disk
-        if self.save_path is not None:
-            output_dir = self.save_path / part
+        if output_dir is not None:
             for filename, sources in zip(batch["filename"], waveforms, strict=True):
                 for source, waveform in enumerate(sources.float().cpu(), start=1):
                     path = output_dir / f"{filename}_source_{source}.wav"
@@ -173,8 +171,12 @@ class Inferencer(BaseTrainer):
             if self.evaluation_metrics is not None:
                 self.evaluation_metrics.reset()
 
-        if self.save_path is not None and self.accelerator.is_main_process:
-            (self.save_path / part).mkdir(exist_ok=True, parents=True)
+        output_dir = self.save_path
+        split = self.config.datasets[part].get("split", part)
+        if output_dir is not None and split is not None:
+            output_dir = output_dir / part
+        if output_dir is not None and self.accelerator.is_main_process:
+            output_dir.mkdir(exist_ok=True, parents=True)
 
         self.accelerator.wait_for_everyone()
 
@@ -186,7 +188,7 @@ class Inferencer(BaseTrainer):
                     loader_iterator, desc=part, total=len(dataloader)
                 )
             for batch in loader_iterator:
-                batch = self.process_batch(batch, part)
+                batch = self.process_batch(batch, output_dir)
                 # gathering must be called on all processes to avoid deadlock
                 # self.evaluation_metrics is none for other processes
                 if self.metrics["inference"] is not None:
