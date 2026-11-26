@@ -23,7 +23,12 @@ def calc_metrics(data_dir, separated_dir):
     rows = []
     for path in mix_paths:
         mix, _ = load_audio(path)
-        targets = [load_audio(data_dir / source / path.name)[0] for source in ("s1", "s2")]
+        targets = []
+        for source, speaker in zip(("s1", "s2"), path.stem.split("_", 1), strict=True):
+            reference = data_dir / source / (speaker + path.suffix)
+            if not reference.is_file():
+                raise FileNotFoundError(f"Missing reference for {path.name}: {reference}")
+            targets.append(load_audio(reference)[0])
         output_paths = []
         for i in (1, 2):
             candidates = [
