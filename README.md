@@ -5,6 +5,7 @@
   <a href="#installation">Installation</a> •
   <a href="#how-to-use">How To Use</a> •
   <a href="#experiment-logs">Experiment Logs</a> •
+  <a href="#generative-ai-disclosure">Generative AI Disclosure</a> •
   <a href="#credits">Credits</a> •
   <a href="#license">License</a>
 </p>
@@ -157,6 +158,10 @@ Set `PRETTY = True` in the notebook for summary tables, or pass `--pretty` to th
 
 - [Initial experiments on Comet](https://www.comet.com/mikhail-korol/dla-avss)
 - [Final experiments on Comet](https://www.comet.com/liskirill37/dla-avss)
+
+## Generative AI Disclosure
+
+Generative AI assisted with writing this README and the demo notebook ([`avss_demo.ipynb`](avss_demo.ipynb)), and with improving the inference benchmarking workflow. The exact model versions and original prompts are pending confirmation. See the separate [prompt log](AI_PROMPT_LOG.md) for the tasks to document. The project authors take responsibility for all issues and mistakes in the submitted work.
 
 ## Credits
 
