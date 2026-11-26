@@ -126,7 +126,7 @@ After inference, point `--data_dir` to the folder containing `mix/`, `s1/`, and 
 python calc_metrics.py --data_dir demo/audio --separated_dir demo/separated
 ```
 
-The script matches the two outputs by SI-SNR and saves all six metrics per mixture and their dataset means to `metrics.csv` in the repository root.
+The script matches the two outputs to s1 and s2 by mean SI-SNRi and saves one row per matched pair with both identifiers and all six metrics to `metrics.csv` in the repository root.
 
 ### Kaggle inference benchmark
 
