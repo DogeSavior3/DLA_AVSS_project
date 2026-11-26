@@ -117,22 +117,36 @@ The architecture, parameter count, and evaluation results of our Swift-Net model
 
 You can try the model in Google Colab on our example or on your own data using [avss_demo.ipynb](avss_demo.ipynb).
 
+### Kaggle inference benchmark
+
+In Kaggle, open [avss_benchmark.ipynb](avss_benchmark.ipynb), attach `mikhailkorol/avss-dataset`, enable Internet and GPU, and grant access to `GIT_TOKEN` and `HUGGINGFACE_TOKEN`. Set `REPO_BRANCH` to a published branch with the benchmark and adjust `DATA_DIR` if needed. The notebook installs dependencies, clones the repo with the lipreading submodule, loads the default weights from [`inference_demo.yaml`](src/configs/inference_demo.yaml), and saves `/kaggle/working/avss_benchmark.json`.
+
+For a local run, install `psutil` in the inference environment and run from the repo root. Set `HF_TOKEN` for private weights, use `--checkpoint /path/to/model_weights` for local weights, or select `--device cpu` without CUDA.
+
+```bash
+python benchmark_avss.py --data-dir data/dla_dataset/dla_dataset \
+  --device both --output avss_benchmark.json
+```
+
+CPU and GPU use the same single mix from the selected split (`val` in the notebook, `test` in the CLI by default) and its two mouth crops (`--mix` selects the WAV). Timings use warmed-up FP32 with file I/O and checkpoint loading outside the timer.
+
+| Measurement | Method |
+| --- | --- |
+| Full pipeline (`full_pipeline`) | Starts with the mix and mouth crops in CPU memory. Includes video encoding, separation, reconstruction and device transfers. Returns audio to CPU memory. |
+| SwiftNet (`separator`) | Starts with the mix and precomputed video embeddings on the target device. The reconstructed audio stays there. |
+| CPU memory | Samples peak process RSS during one step, including Python and both loaded models. |
+| GPU memory | Records peak memory allocated and reserved by PyTorch's CUDA allocator during one step. |
+| MACs and FLOPs | A separate CPU pass with `FlopCounterMode` counts convolutions and matrix products, including LSTM and attention, at two FLOPs per MAC. The estimate excludes FFTs, normalization and elementwise operations. |
+
+Both inference timings report mean, median and p95 latency, throughput, and real-time factor. The report also lists parameter counts and weight-file sizes.
+
+Set `PRETTY = True` in the notebook for summary tables, or pass `--pretty` to the CLI for a text report. Both round displayed decimals to two places. The JSON file stores full-precision values.
+
 ## Credits
 
 - This repository is based on the [PyTorch Project Template](https://github.com/Blinorot/pytorch_project_template).
 - The visual feature extractor uses [Lipreading using Temporal Convolutional Networks](https://github.com/mpc001/Lipreading_using_Temporal_Convolutional_Networks), included as a Git submodule.
-- The separation model is based on Swift-Net by Sang et al. [Paper](https://doi.org/10.3233/FAIA250845) · [Official implementation](https://github.com/JusperLee/Swift-Net)
-
-```bibtex
-@inproceedings{sang2025fast,
-  title     = {A Fast and Lightweight Model for Causal Audio-Visual Speech Separation},
-  author    = {Sang, Wendi and Li, Kai and Yang, Runxuan and Huang, Jianqiang and Hu, Xiaolin},
-  booktitle = {ECAI 2025},
-  pages     = {509--516},
-  year      = {2025},
-  doi       = {10.3233/FAIA250845}
-}
-```
+- The separation model is based on Swift-Net by Sang et al. [Paper](https://arxiv.org/abs/2506.06689) · [Official implementation](https://github.com/JusperLee/Swift-Net)
 
 ## License
 
