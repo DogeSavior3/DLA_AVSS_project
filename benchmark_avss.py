@@ -196,20 +196,69 @@ def format_report(report, depth=0):
         "checkpoint_bytes": (MIB, "MiB"),
         "parameters": (10**6, "M params"),
     }
-    indent = "\t" * depth
+    indent = "  " * depth
     lines = []
     for field, value in report.items():
-        key = json.dumps(field, ensure_ascii=False)
+        key = field.replace("_", " ")
         if isinstance(value, dict):
-            displayed = format_report(value, depth + 1)
+            if depth == 0 and lines:
+                lines.append("")
+            title = {"cpu": "CPU", "cuda": "CUDA"}.get(field, key.capitalize())
+            lines.append(f"{indent}{title}")
+            lines.append(format_report(value, depth + 1))
         else:
-            displayed = json.dumps(value, ensure_ascii=False)
+            displayed = (
+                ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+            )
+            if isinstance(value, float):
+                displayed = f"{value:.2f}"
+            if value is None:
+                displayed = "—"
             if field in units and type(value) in (int, float):
                 scale, unit = units[field]
-                displayed += f" ({value / scale:.3f} {unit})"
-        lines.append(f"{indent}\t{key}: {displayed}")
-    separator = ",\n\n" if depth == 0 else ",\n"
-    return "{\n" + separator.join(lines) + f"\n{indent}}}"
+                displayed += f" ({value / scale:.2f} {unit})"
+            lines.append(f"{indent}{key}: {displayed}")
+    return "\n".join(lines)
+
+
+def format_report_markdown(report):
+    sample = report["sample"]
+    lines = [
+        f"### {sample['split']} / {sample['mix']}",
+        f"Batch size {sample['batch_size']} · {sample['audio_seconds']:.2f} s of audio",
+        "",
+        "| Device | Scope | Mean (ms) | Median (ms) | p95 (ms) | Steps/s | RTF | Peak memory |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for device, scopes in report["measurements"].items():
+        for scope, metrics in scopes.items():
+            if device == "cpu":
+                memory = f"{metrics['cpu_peak_rss_mib']:.2f} MiB RSS"
+            else:
+                memory = f"{metrics['cuda_peak_allocated_mib']:.2f} MiB allocated"
+            lines.append(
+                f"| {device.upper()} | {scope.replace('_', ' ')} | "
+                f"{metrics['mean_ms']:.2f} | {metrics['median_ms']:.2f} | "
+                f"{metrics['p95_ms']:.2f} | {metrics['steps_per_second']:.2f} | "
+                f"{metrics['real_time_factor']:.2f} | {memory} |"
+            )
+
+    lines.extend(
+        [
+            "",
+            "| Scope | Parameters | Weight bytes | MACs | Estimated FLOPs |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for scope, cost in report["compute_and_size"].items():
+        params, size, flops = (
+            cost[key] for key in ("parameters", "checkpoint_bytes", "estimated_flops")
+        )
+        lines.append(
+            f"| {scope.replace('_', ' ')} | {params} ({params / 1e6:.2f} M) | "
+            f"{size} ({size / 2**20:.2f} MiB) | {cost['macs']} | {flops} ({flops / 1e9:.2f} GFLOPs) |"
+        )
+    return "\n".join(lines)
 
 
 @torch.inference_mode()
@@ -380,7 +429,7 @@ def main():
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(raw_json, encoding="utf-8")
 
-    if args.pretty or sys.stdout.isatty():
+    if args.pretty:
         print(format_report(report))
     elif args.output is None:
         print(raw_json, end="")

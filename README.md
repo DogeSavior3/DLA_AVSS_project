@@ -128,7 +128,7 @@ python benchmark_avss.py --data-dir data/dla_dataset/dla_dataset \
   --device both --output avss_benchmark.json
 ```
 
-CPU and GPU use the same single test mix and its two mouth crops (`--mix` selects the WAV). Timings use warmed-up FP32 with file I/O and checkpoint loading outside the timer.
+CPU and GPU use the same single mix from the selected split (`val` in the notebook, `test` in the CLI by default) and its two mouth crops (`--mix` selects the WAV). Timings use warmed-up FP32 with file I/O and checkpoint loading outside the timer.
 
 | Measurement | Method |
 | --- | --- |
@@ -140,7 +140,7 @@ CPU and GPU use the same single test mix and its two mouth crops (`--mix` select
 
 Both inference timings report mean, median and p95 latency, throughput, and real-time factor. The report also lists parameter counts and weight-file sizes.
 
-The notebook and terminal show GFLOPs, MiB and millions of parameters after the raw values. Use `--pretty` with captured stdout. The JSON file stores numeric values.
+Set `PRETTY = True` in the notebook for summary tables, or pass `--pretty` to the CLI for a text report. Both round displayed decimals to two places. The JSON file stores full-precision values.
 
 ## Credits
 
