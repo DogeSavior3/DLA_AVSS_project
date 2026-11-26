@@ -4,6 +4,7 @@
   <a href="#about">About</a> •
   <a href="#installation">Installation</a> •
   <a href="#how-to-use">How To Use</a> •
+  <a href="#experiment-logs">Experiment Logs</a> •
   <a href="#credits">Credits</a> •
   <a href="#license">License</a>
 </p>
@@ -151,6 +152,11 @@ CPU and GPU use the same single mix from the selected split (`val` in the notebo
 Both inference timings report mean, median and p95 latency, throughput, and real-time factor. The report also lists parameter counts and weight-file sizes.
 
 Set `PRETTY = True` in the notebook for summary tables, or pass `--pretty` to the CLI for a text report. Both round displayed decimals to two places. The JSON file stores full-precision values.
+
+## Experiment Logs
+
+- [Initial experiments on Comet](https://www.comet.com/mikhail-korol/dla-avss)
+- [Final experiments on Comet](https://www.comet.com/liskirill37/dla-avss)
 
 ## Credits
 
