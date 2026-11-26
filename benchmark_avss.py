@@ -12,7 +12,7 @@ from time import perf_counter
 import psutil
 import torch
 from huggingface_hub import snapshot_download
-from omegaconf import OmegaConf
+from hydra import compose, initialize_config_dir
 from torch.nn.attention import SDPBackend, sdpa_kernel
 from torch.utils.flop_counter import FlopCounterMode
 
@@ -336,7 +336,9 @@ def run_benchmark(args):
 
     mix_name, mix, clips, sample_rate = load_sample(args.data_dir, args.split, args.mix)
     audio_seconds = mix.shape[-1] / sample_rate
-    settings = OmegaConf.load(args.config).inferencer
+    config_path = args.config.resolve()
+    with initialize_config_dir(config_dir=str(config_path.parent), version_base=None):
+        settings = compose(config_name=config_path.name).inferencer
     checkpoint, checkpoint_info = find_checkpoint(settings, args.checkpoint)
     weights = sorted(checkpoint.glob("model*.safetensors"))
     if not weights:
