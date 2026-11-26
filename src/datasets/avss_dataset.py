@@ -25,15 +25,18 @@ class AVSSDataset(BaseDataset):
         use_video_features=False,
         embeddings_dir=None,
         video_extractor_device="cpu",
+        include_filename=False,
     ):
         self.data_dir = data_dir
         self.split = split
+        self.include_filename = include_filename
         self.validate_index = validate_index
         if index is None:
             if index_dir is None:
-                index_path = Path(data_dir) / "audio" / split / "index.json"
+                index_path = self.get_audio_dir() / "index.json"
             else:
-                index_path = Path(index_dir) / f"{split}_index.json"
+                index_name = "index.json" if split is None else f"{split}_index.json"
+                index_path = Path(index_dir) / index_name
             if index_path.exists():
                 index = read_json(str(index_path))
             else:
@@ -56,17 +59,47 @@ class AVSSDataset(BaseDataset):
             )
             self._prepare_embeddings(video_extractor_device)
 
+    def get_audio_dir(self):
+        audio_dir = Path(self.data_dir) / "audio"
+        return audio_dir if self.split is None else audio_dir / self.split
+
     def _prepare_embeddings(self, device):
-        missing = {}
+        missing_embeddings = {}
+        missing_mouths = {}
         for record in self._index:
-            for source in ("s1", "s2"):
-                mouth_path = Path(record[f"video_{source}_path"])
+            speakers = None
+            for source, speaker_idx in (("s1", 0), ("s2", 1)):
+                mouth = record.get(f"video_{source}_path")
+                if mouth is None:
+                    if speakers is None:
+                        speaker1, speaker2 = Path(record["mix_path"]).stem.split("_")
+                        speakers = (speaker1, speaker2)
+                    speaker = speakers[speaker_idx]
+                    mouth = Path(self.data_dir) / "mouths" / f"{speaker}.npz"
+
+                mouth_path = Path(mouth)
                 embedding_path = self.embeddings_dir / mouth_path.name
                 record[f"embedding_{source}_path"] = str(embedding_path)
-                if not embedding_path.is_file():
-                    missing[embedding_path] = mouth_path
+                if embedding_path.is_file():
+                    continue
 
-        if not missing:
+                if not mouth_path.is_file():
+                    video_path = Path(self.data_dir) / "videos" / f"{mouth_path.stem}.mp4"
+                    if not video_path.is_file():
+                        raise FileNotFoundError(
+                            f"{record['mix_path']}: expected {mouth_path} or {video_path}"
+                        )
+                    missing_mouths.setdefault(mouth_path.parent, set()).add(video_path)
+
+                missing_embeddings[embedding_path] = mouth_path
+
+        if missing_mouths:
+            from src.utils.demo_video import prepare_mouths
+
+            for output_dir, videos in missing_mouths.items():
+                prepare_mouths(sorted(videos), output_dir)
+
+        if not missing_embeddings:
             return
 
         from src.video_encoder.video_encoder import VideoFeatureExtractor
@@ -75,7 +108,7 @@ class AVSSDataset(BaseDataset):
         extractor = VideoFeatureExtractor(device=device)
 
         for embedding_path, mouth_path in tqdm(
-            missing.items(), desc="Extracting visual features"
+            missing_embeddings.items(), desc="Extracting visual features"
         ):
             features = extractor(load_video(mouth_path))
             np.savez(
@@ -85,7 +118,7 @@ class AVSSDataset(BaseDataset):
 
     def _create_index(self):
         data_dir = Path(self.data_dir)
-        audio_dir = data_dir / "audio" / self.split
+        audio_dir = self.get_audio_dir()
         mix_dir = audio_dir / "mix"
         if not mix_dir.is_dir():
             raise ValueError("no mix dir")
@@ -96,9 +129,11 @@ class AVSSDataset(BaseDataset):
                 continue
             record = {"mix_path": str(mix_path)}
 
-            if self.split in ("train", "val"):
+            if self.split in ("train", "val") or self.split is None:
                 for source in ("s1", "s2"):
-                    record[f"{source}_path"] = str(audio_dir / source / mix_path.name)
+                    reference = audio_dir / source / mix_path.name
+                    if self.split is not None or reference.is_file():
+                        record[f"{source}_path"] = str(reference)
 
             speaker1, speaker2 = mix_path.stem.split("_")
             for source, speaker in (("s1", speaker1), ("s2", speaker2)):
@@ -129,8 +164,6 @@ class AVSSDataset(BaseDataset):
                 "mix_path",
                 "s1_path",
                 "s2_path",
-                "video_s1_path",
-                "video_s2_path",
             ):
                 path = record.get(key)
                 assert (
@@ -146,6 +179,8 @@ class AVSSDataset(BaseDataset):
             audio = audio_transform(audio)
 
         sample = {"mix": audio}
+        if self.include_filename:
+            sample["filename"] = Path(record["mix_path"]).stem
 
         for key in ("s1", "s2"):
             path = record.get(f"{key}_path")

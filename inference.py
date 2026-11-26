@@ -52,14 +52,23 @@ def main(config):
     assert config.inferencer.from_pretrained is not None, "Provide model checkpoint."
     if accelerator.is_main_process:
         print(f"Loading model weights from: {config.inferencer.from_pretrained} ...")
-    model = AutoModel.from_pretrained(config.inferencer.from_pretrained)
+    model = AutoModel.from_pretrained(
+        config.inferencer.from_pretrained,
+        subfolder=config.inferencer.get("subfolder") or "",
+    )
     model.to(device)
 
     if accelerator.is_main_process:
         print(model)
 
     # get metrics
-    metrics = instantiate(config.metrics)
+    metrics = {
+        "inference": (
+            instantiate(config.metrics.inference)
+            if config.inferencer.compute_metrics
+            else None
+        )
+    }
 
     # Prepare objects. Dataloaders are already prepared
     model = accelerator.prepare(model)

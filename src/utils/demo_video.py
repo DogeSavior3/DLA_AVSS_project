@@ -14,15 +14,21 @@ FPS = 25
 
 def prepare_demo(data_dir=DEMO_DIR):
     data_dir = Path(data_dir).resolve()
+    prepare_mouths(
+        [data_dir / "videos/speaker1.mp4", data_dir / "videos/speaker2.mp4"],
+        data_dir / "mouths",
+    )
+
+
+def prepare_mouths(video_paths, output_dir):
     result = subprocess.run(
         [
             sys.executable,
             "-m",
             "src.utils.demo_video",
             "--output-dir",
-            str(data_dir / "mouths"),
-            str(data_dir / "videos/speaker1.mp4"),
-            str(data_dir / "videos/speaker2.mp4"),
+            str(Path(output_dir).resolve()),
+            *(str(Path(video).resolve()) for video in video_paths),
         ],
         cwd=ROOT_PATH,
         stdout=subprocess.DEVNULL,

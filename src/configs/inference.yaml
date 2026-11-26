@@ -1,13 +1,32 @@
 defaults:
-  - model: baseline
-  - metrics: example
-  - datasets: example_eval # we do not want to run inference on training data
   - dataloader: example
-  - transforms: example
+  - transforms: waveform
+  - collate_fn: avss
+  - metrics: audio
   - _self_
+
+data_dir: ???
+
+datasets:
+  val:
+    _target_: src.datasets.AVSSDataset
+    data_dir: ${data_dir}
+    split: val
+    include_filename: true
+    use_video_features: true
+    embeddings_dir: ${data_dir}/embeddings_val
+    instance_transforms: ${transforms.instance_transforms}
+    index_dir: null
+
+dataloader:
+  inference:
+    batch_size: 1
+
 inferencer:
-  device_tensors: ["data_object", "labels"] # which tensors should be on device (ex. GPU)
-  device: auto # device name or "auto"
-  save_path: "example" # any name here, can be a dataset name
+  device: auto
+  device_tensors: [mix, video_features]
+  save_path: swiftnet_predictions
   seed: 1
-  from_pretrained: "saved/testing/checkpoint-best/model_weights" # path to the pretrained model
+  from_pretrained: DogeSavior/swiftnet-avss
+  subfolder: runs/swiftnet_linux_baseline_20261121_211316/checkpoint-best/model_weights
+  compute_metrics: false

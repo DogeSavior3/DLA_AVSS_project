@@ -1,6 +1,8 @@
+import soundfile as sf
 import torch
 from tqdm.auto import tqdm
 
+from src.loss import PITSI_SNRiLoss
 from src.metrics.tracker import MetricTracker
 from src.trainer.base_trainer import BaseTrainer
 
@@ -61,7 +63,12 @@ class Inferencer(BaseTrainer):
         self.save_path = save_path
 
         # define metrics
-        self.metrics = metrics
+        self.metrics = metrics or {"inference": None}
+        self.pit = (
+            PITSI_SNRiLoss().to(device)
+            if self.metrics["inference"] is not None
+            else None
+        )
         if self.accelerator.is_main_process:
             if self.metrics["inference"] is not None:
                 self.evaluation_metrics = MetricTracker(
@@ -87,7 +94,7 @@ class Inferencer(BaseTrainer):
             part_logs[part] = logs
         return part_logs
 
-    def process_batch(self, batch_idx, batch, part):
+    def process_batch(self, batch, part):
         """
         Run batch through the model and
         save predictions to disk.
@@ -96,52 +103,57 @@ class Inferencer(BaseTrainer):
         config and current partition.
 
         Args:
-            batch_idx (int): the index of the current batch.
             batch (dict): dict-based batch containing the data from
                 the dataloader.
             part (str): name of the partition. Used to define proper saving
                 directory.
         Returns:
-            batch (dict): dict-based batch containing the data from
-                the dataloader (possibly transformed via batch transform)
-                and model outputs.
+            batch (dict): waveforms and references for metrics, if enabled.
         """
         batch = self.move_batch_to_device(batch)
         batch = self.transform_batch(batch)  # transform batch on device -- faster
 
-        outputs = self.model(**batch)
-        batch.update(outputs)
+        mix = batch["mix"]
+        waveforms = self.model(
+            mix=mix, video_features=batch.get("video_features")
+        )["reconstructed"]
 
         # Some saving logic. This is an example
         # Use if you need to save predictions on disk
+        if self.save_path is not None:
+            output_dir = self.save_path / part
+            for filename, sources in zip(batch["filename"], waveforms, strict=True):
+                for source, waveform in enumerate(sources.float().cpu(), start=1):
+                    path = output_dir / f"{filename}_source_{source}.wav"
+                    # prevent overwriting
+                    try:
+                        output = path.open("xb")
+                    except FileExistsError:
+                        continue
+                    with output:
+                        sf.write(
+                            output, waveform.numpy(), 16000, format="WAV", subtype="FLOAT"
+                        )
 
-        batch_size = batch["logits"].shape[0]
-        current_id = batch_idx * batch_size
+        if self.pit is None:
+            return {}
 
-        rank = self.accelerator.process_index
-        full_save_dir = self.save_path / part / f"rank_{rank}"
-        for i in range(batch_size):
-            # clone because of
-            # https://github.com/pytorch/pytorch/issues/1995
-            logits = batch["logits"][i].detach().cpu().clone()
-            label = batch["labels"][i].detach().cpu().clone()
-            pred_label = logits.argmax(dim=-1)
+        has_references = torch.tensor(
+            int("s1" in batch and "s2" in batch), device=self.device
+        )
+        reference_count = self.accelerator.reduce(has_references, reduction="sum")
+        if reference_count.item() != self.accelerator.num_processes:
+            raise ValueError("Audio metrics require both s1 and s2 reference tracks.")
 
-            output_id = current_id + i
-
-            output = {
-                "pred_label": pred_label,
-                "label": label,
-            }
-
-            if self.save_path is not None:
-                # you can use safetensors or other lib here
-                output_save_path = full_save_dir / f"output_{output_id}.pth"
-                # prevent overwriting
-                if not output_save_path.exists():
-                    torch.save(output, output_save_path)
-
-        return batch
+        targets = torch.stack([batch["s1"], batch["s2"]], dim=1).to(mix.device)
+        permutation = self.pit(waveforms, targets, mix)["pit_permutation"]
+        return {
+            "inputs": mix,
+            "targets": targets,
+            "reconstructed": waveforms.gather(
+                1, permutation.unsqueeze(-1).expand_as(waveforms)
+            ),
+        }
 
     def _inference_part(self, part, dataloader):
         """
@@ -161,31 +173,32 @@ class Inferencer(BaseTrainer):
             if self.evaluation_metrics is not None:
                 self.evaluation_metrics.reset()
 
-        # create save dir for each rank to avoid overwrite
-        rank = self.accelerator.process_index
-        if self.save_path is not None:
-            (self.save_path / part / f"rank_{rank}").mkdir(exist_ok=True, parents=True)
+        if self.save_path is not None and self.accelerator.is_main_process:
+            (self.save_path / part).mkdir(exist_ok=True, parents=True)
 
         self.accelerator.wait_for_everyone()
 
         with torch.no_grad():
-            loader_iterator = enumerate(dataloader)
+            loader_iterator = dataloader
 
             if self.accelerator.is_main_process:
                 loader_iterator = tqdm(
                     loader_iterator, desc=part, total=len(dataloader)
                 )
-            for batch_idx, batch in loader_iterator:
-                batch = self.process_batch(
-                    batch_idx=batch_idx,
-                    batch=batch,
-                    part=part,
-                )
+            for batch in loader_iterator:
+                batch = self.process_batch(batch, part)
                 # gathering must be called on all processes to avoid deadlock
                 # self.evaluation_metrics is none for other processes
                 if self.metrics["inference"] is not None:
                     gathered_batch = self._gather_batch_for_metrics(batch)
                     if self.accelerator.is_main_process:
+                        for key in ("reconstructed", "targets"):
+                            gathered_batch[key] = [
+                                source for pair in gathered_batch[key] for source in pair
+                            ]
+                        gathered_batch["inputs"] = [
+                            mix for mix in gathered_batch["inputs"] for _ in range(2)
+                        ]
                         self._update_metrics(
                             gathered_batch,
                             self.evaluation_metrics,
