@@ -1,8 +1,15 @@
-data_dir: data/demo
+defaults:
+  - inference
+  - _self_
+
+data_dir: ${hydra:runtime.cwd}/data/demo
 output_dir: ${data_dir}/separated
 
+datasets:
+  val:
+    split: null
+    embeddings_dir: ${data_dir}/embeddings
+
 inferencer:
-  from_pretrained: DogeSavior/swiftnet-avss
-  subfolder: runs/swiftnet_linux_baseline_20261121_211316/checkpoint-best/model_weights
-  device: auto
+  save_path: ${output_dir}
   video_checkpoint: data/pretrained/resnet18_mstcn_video.pth
