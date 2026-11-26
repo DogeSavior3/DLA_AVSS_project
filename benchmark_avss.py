@@ -16,13 +16,41 @@ from omegaconf import OmegaConf
 from torch.nn.attention import SDPBackend, sdpa_kernel
 from torch.utils.flop_counter import FlopCounterMode
 
-from inference_demo import load_demo_model, load_video_extractor
+from transformers import AutoModel
+
+from src.model import register_models
 from src.utils.io_audio import load_audio
 from src.utils.io_utils import ROOT_PATH
 from src.utils.io_video import load_video
 
 MIB = 1024**2
 CONFIG_PATH = ROOT_PATH / "src/configs/inference_demo.yaml"
+
+
+def load_demo_model(checkpoint, subfolder=""):
+    register_models()
+    model, info = AutoModel.from_pretrained(
+        checkpoint,
+        subfolder=subfolder,
+        output_loading_info=True,
+    )
+    for key in ("missing_keys", "unexpected_keys", "mismatched_keys"):
+        if info.get(key):
+            raise ValueError(f"Checkpoint is incompatible: {key}: {info[key]}")
+    if not model.config.use_video_features or model.config.n_sources != 2:
+        raise ValueError(
+            "The benchmark requires an audiovisual checkpoint for two sources."
+        )
+    return model.eval()
+
+
+def load_video_extractor(checkpoint, device):
+    lipreading = str(ROOT_PATH / "third_party/lipreading")
+    if lipreading not in sys.path:
+        sys.path.insert(0, lipreading)
+    from src.video_encoder.video_encoder import VideoFeatureExtractor
+
+    return VideoFeatureExtractor(checkpoint, device=device)
 
 
 def load_sample(data_dir, split, mix_name):
@@ -181,6 +209,38 @@ def benchmark_step(run, device, warmup, steps, audio_seconds):
     }
 
 
+def benchmark_device(
+    separator, extractor, mix, encode_video, device, args, audio_seconds
+):
+    separator.to(device)
+    extractor.to(device)
+
+    def full_pipeline():
+        return separator(mix.to(device), encode_video().to(device))[
+            "reconstructed"
+        ].cpu()
+
+    pipeline_metrics = benchmark_step(
+        full_pipeline, device, args.warmup, args.steps, audio_seconds
+    )
+    features = encode_video().to(device)
+    mix_on_device = mix.to(device)
+    if device.type == "cuda":
+        # Keep only SwiftNet and its inputs on the GPU for the separator measurement.
+        extractor.cpu()
+        torch.cuda.empty_cache()
+
+    def separator_step():
+        return separator(mix_on_device, features)["reconstructed"]
+
+    return {
+        "full_pipeline": pipeline_metrics,
+        "separator": benchmark_step(
+            separator_step, device, args.warmup, args.steps, audio_seconds
+        ),
+    }
+
+
 def cpu_name():
     cpuinfo = Path("/proc/cpuinfo")
     if cpuinfo.is_file():
@@ -296,33 +356,10 @@ def run_benchmark(args):
     timings = {}
     for device_name in devices:
         device = torch.device("cuda:0" if device_name == "cuda" else "cpu")
-        separator.to(device)
-        extractor.to(device)
-
-        def full_pipeline():
-            return separator(mix.to(device), encode_video().to(device))[
-                "reconstructed"
-            ].cpu()
-
         print(f"Benchmarking {mix_name} on {device} (batch size 1)", file=sys.stderr)
-        pipeline_metrics = benchmark_step(
-            full_pipeline, device, args.warmup, args.steps, audio_seconds
+        timings[device_name] = benchmark_device(
+            separator, extractor, mix, encode_video, device, args, audio_seconds
         )
-        features = encode_video().to(device)
-        mix_on_device = mix.to(device)
-        if device.type == "cuda":
-            extractor.cpu()
-            torch.cuda.empty_cache()
-
-        def separator_step():
-            return separator(mix_on_device, features)["reconstructed"]
-
-        timings[device_name] = {
-            "full_pipeline": pipeline_metrics,
-            "separator": benchmark_step(
-                separator_step, device, args.warmup, args.steps, audio_seconds
-            ),
-        }
 
     print("Counting FLOPs on CPU", file=sys.stderr)
     for name, flops in count_flops(separator.cpu(), mix, encode_video).items():
