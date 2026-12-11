@@ -1,0 +1,14 @@
+defaults:
+  - inference
+  - _self_
+
+output_dir: ${data_dir}/separated
+
+datasets:
+  val:
+    _target_: src.datasets.custom_dir_dataset.CustomDirDataset
+    split: null
+    embeddings_dir: ${data_dir}/embeddings
+
+inferencer:
+  save_path: ${output_dir}

@@ -12,12 +12,41 @@ DEMO_DIR = ROOT_PATH / "data/demo"
 FPS = 25
 
 
+def _mix_paths(data_dir):
+    return sorted(
+        path for path in (data_dir / "audio" / "mix").iterdir()
+        if path.is_file() and path.suffix.lower() in {".wav", ".flac", ".mp3"}
+    )
+
+
+def _speaker_ids(mix):
+    speakers = mix.stem.split("_")
+    if len(speakers) != 2 or not all(speakers):
+        raise ValueError(f"Expected two speaker IDs in {mix.name}.")
+    return speakers
+
+
+def _select_mix(data_dir, mix_name):
+    mixes = [
+        path for path in _mix_paths(data_dir)
+        if mix_name is None or path.name == mix_name
+    ]
+    if len(mixes) != 1:
+        raise ValueError("Select exactly one mixture by passing mix_name.")
+    return mixes[0]
+
+
 def prepare_demo(data_dir=DEMO_DIR):
     data_dir = Path(data_dir).resolve()
-    prepare_mouths(
-        [data_dir / "videos/speaker1.mp4", data_dir / "videos/speaker2.mp4"],
-        data_dir / "mouths",
-    )
+    mouths = data_dir / "mouths"
+    speakers = {speaker for mix in _mix_paths(data_dir) for speaker in _speaker_ids(mix)}
+    videos = [
+        data_dir / "videos" / f"{speaker}.mp4"
+        for speaker in sorted(speakers)
+        if not (mouths / f"{speaker}.npz").is_file()
+    ]
+    if videos:
+        prepare_mouths(videos, mouths)
 
 
 def prepare_mouths(video_paths, output_dir):
@@ -40,19 +69,18 @@ def prepare_mouths(video_paths, output_dir):
         result.check_returncode()
 
 
-def show_demo(data_dir=DEMO_DIR, *, processed=False):
+def show_demo(data_dir=DEMO_DIR, *, processed=False, mix_name=None):
     from IPython.display import Audio, HTML, display
 
     from src.utils.io_video import load_video
 
     data_dir = Path(data_dir)
-    mix = data_dir / "audio/mix/speaker1_speaker2.wav"
+    mix = _select_mix(data_dir, mix_name)
     panels = []
     with TemporaryDirectory() as tmp:
-        for number in (1, 2):
-            name = f"speaker{number}"
+        for number, name in enumerate(_speaker_ids(mix), start=1):
             path = data_dir / "videos" / f"{name}.mp4"
-            if processed:
+            if processed or not path.is_file():
                 frames = load_video(str(data_dir / "mouths" / f"{name}.npz")).numpy()
                 path = Path(tmp) / f"{name}.mp4"
                 subprocess.run(
@@ -103,15 +131,17 @@ def show_demo(data_dir=DEMO_DIR, *, processed=False):
     display(Audio(filename=str(mix), normalize=False))
 
 
-def show_separated(data_dir=DEMO_DIR, *, output_dir=None):
+def show_separated(data_dir=DEMO_DIR, *, output_dir=None, mix_name=None, swap_outputs=False):
     from IPython.display import Markdown, Video, display
 
     data_dir = Path(data_dir)
+    mix = _select_mix(data_dir, mix_name)
     output_dir = data_dir / "separated" if output_dir is None else Path(output_dir)
+    sources = (2, 1) if swap_outputs else (1, 2)
     with TemporaryDirectory() as tmp:
-        for i, source in enumerate((2, 1), start=1):
-            video = data_dir / "videos" / f"speaker{i}.mp4"
-            audio = output_dir / f"speaker1_speaker2_source_{source}.wav"
+        for i, (speaker, source) in enumerate(zip(_speaker_ids(mix), sources), start=1):
+            video = data_dir / "videos" / f"{speaker}.mp4"
+            audio = output_dir / f"s{source}" / f"{mix.stem}.wav"
             preview = Path(tmp) / f"output{i}.mp4"
             subprocess.run(
                 [

@@ -23,22 +23,22 @@ def calc_metrics(data_dir, separated_dir):
     rows = []
     for path in mix_paths:
         mix, _ = load_audio(path)
-        targets = []
-        for source, speaker in zip(("s1", "s2"), path.stem.split("_", 1), strict=True):
-            reference = data_dir / source / (speaker + path.suffix)
+        references = [data_dir / source / path.name for source in ("s1", "s2")]
+        if not all(reference.is_file() for reference in references):
+            speakers = path.stem.split("_", 1)
+            by_speaker = [
+                reference.with_name(speaker + path.suffix)
+                for reference, speaker in zip(references, speakers)
+            ]
+            if len(by_speaker) == 2 and all(reference.is_file() for reference in by_speaker):
+                references = by_speaker
+        for reference in references:
             if not reference.is_file():
                 raise FileNotFoundError(f"Missing reference for {path.name}: {reference}")
-            targets.append(load_audio(reference)[0])
-        output_paths = []
-        for i in (1, 2):
-            candidates = [
-                separated_dir / f"{path.stem}_{tag}.wav"
-                for tag in (f"source_{i}", f"source{i}")
-            ]
-            matches = [candidate for candidate in candidates if candidate.is_file()]
-            if len(matches) != 1:
-                raise ValueError(f"Expected one output for source {i}: {candidates}")
-            output_paths.append(matches[0])
+        targets = [load_audio(reference)[0] for reference in references]
+        output_paths = [
+            separated_dir / source / f"{path.stem}.wav" for source in ("s1", "s2")
+        ]
 
         outputs = [load_audio(output_path)[0] for output_path in output_paths]
         if any(audio.shape != mix.shape for audio in targets + outputs):
@@ -50,7 +50,7 @@ def calc_metrics(data_dir, separated_dir):
         order = (1, 0) if swapped > direct else (0, 1)
 
         for ref, target, idx in zip(("s1", "s2"), targets, order):
-            row = {"mixture": path.name, "output": output_paths[idx].name, "reference": ref}
+            row = {"mixture": path.name, "output": output_paths[idx].relative_to(separated_dir).as_posix(), "reference": ref}
             for name, metric in metrics.items():
                 row[name] = metric([outputs[idx]], [target], inputs=[mix])
             rows.append(row)

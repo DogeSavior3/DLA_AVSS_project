@@ -122,7 +122,8 @@ class Inferencer(BaseTrainer):
         if output_dir is not None:
             for filename, sources in zip(batch["filename"], waveforms, strict=True):
                 for source, waveform in enumerate(sources.float().cpu(), start=1):
-                    path = output_dir / f"{filename}_source_{source}.wav"
+                    path = output_dir / f"s{source}" / f"{filename}.wav"
+                    path.parent.mkdir(parents=True, exist_ok=True)
                     # prevent overwriting
                     try:
                         output = path.open("xb")
